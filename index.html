@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>火柴人擂台</title>
+    <meta property="og:title" content="火柴人擂台">
+    <meta property="og:image" content="https://stick-arena.apps.grok.bot/og.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div>
+            <h1>火柴人擂台</h1>
+            <p>物理擂台 · 本地对战</p>
+          </div>
+        </div>
+        <div class="topbar-meta" id="topMeta">准备开战</div>
+      </header>
+
+      <main class="stage-wrap">
+        <canvas id="game" width="1280" height="720" tabindex="0" aria-label="火柴人擂台游戏画面"></canvas>
+
+        <section id="menu" class="overlay panel">
+          <h2>选择模式</h2>
+          <p class="lead">在会掉下去的擂台上，用拳脚、抓投和捡到的武器把对手打飞。单人和本地双人先赢满 5 回合的一方赢得这一场。自由模式每回合随机一座擂台，回合越往后地图越险。</p>
+          <div class="diff-block">
+            <div class="diff-label">电脑难度</div>
+            <div class="mode-row diff-row">
+              <button type="button" data-diff="easy">简单</button>
+              <button type="button" data-diff="normal">普通</button>
+              <button type="button" data-diff="hard">困难</button>
+            </div>
+            <p class="diff-hint" id="diffHint">普通：电脑会追击、抢武器，并躲开明显的危险。</p>
+          </div>
+          <div class="look-block">
+            <div class="diff-label">角色外观</div>
+            <div class="look-row">
+              <span>玩家1</span>
+              <button type="button" data-look-slot="p1" data-look="band">头带</button>
+              <button type="button" data-look-slot="p1" data-look="cap">鸭舌帽</button>
+              <button type="button" data-look-slot="p1" data-look="tall">高帽</button>
+            </div>
+            <div class="look-row">
+              <span>玩家2</span>
+              <button type="button" data-look-slot="p2" data-look="brim">宽檐帽</button>
+              <button type="button" data-look-slot="p2" data-look="scarf">围巾</button>
+              <button type="button" data-look-slot="p2" data-look="visor">护目镜</button>
+            </div>
+            <p class="diff-hint">外观只改变帽子和装饰，不影响开局。不选也可以直接开始。</p>
+          </div>
+          <div class="mode-row">
+            <button type="button" id="menuKnockBtn">击退设置</button>
+          </div>
+          <div class="mode-row">
+            <button type="button" class="primary" data-mode="campaign">闯关模式</button>
+            <button type="button" class="primary" data-mode="solo1">单人 · 1 名电脑</button>
+            <button type="button" class="primary" data-mode="solo2">单人 · 2 名电脑</button>
+            <button type="button" class="primary" data-mode="solo3">单人 · 3 名电脑</button>
+            <button type="button" data-mode="duo">本地双人</button>
+          </div>
+          <div class="help-grid">
+            <div>
+              <h3>玩家 1</h3>
+              <ul>
+                <li><kbd>A</kbd><kbd>D</kbd> 左右移动</li>
+                <li><kbd>W</kbd> 或 <kbd>空格</kbd> 跳跃</li>
+                <li><kbd>S</kbd> 从单向平台落下</li>
+                <li><kbd>J</kbd> 攻击：空手出拳，持械则使用武器。拿枪或火箭筒时按住可连续射击</li>
+                <li><kbd>K</kbd> 踢击　<kbd>L</kbd> 抓取 / 投掷</li>
+                <li>攻击时按住 <kbd>W</kbd> 向上瞄准，按住 <kbd>S</kbd> 向下瞄准</li>
+                <li><kbd>Q</kbd> 丢弃并扔出当前武器</li>
+              </ul>
+            </div>
+            <div>
+              <h3>玩家 2（双人模式）</h3>
+              <ul>
+                <li>方向键左右移动</li>
+                <li><kbd>↑</kbd> 跳跃　<kbd>↓</kbd> 落下</li>
+                <li>小键盘 <kbd>1</kbd> 攻击　<kbd>2</kbd> 踢击　<kbd>3</kbd> 抓取 / 投掷。拿枪或火箭筒时按住可连续射击</li>
+                <li>没有小键盘时，用主键盘 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></li>
+                <li>攻击时按住 <kbd>↑</kbd> 或 <kbd>↓</kbd> 瞄准</li>
+                <li>小键盘 <kbd>0</kbd> 或主键盘 <kbd>0</kbd> 丢弃武器</li>
+              </ul>
+            </div>
+            <div>
+              <h3>通用</h3>
+              <ul>
+                <li><kbd>R</kbd> 重新开始本回合或本关</li>
+                <li><kbd>P</kbd> 暂停</li>
+                <li><kbd>Esc</kbd> 返回菜单</li>
+                <li>掉进岩浆、踩上尖刺或飞出擂台即淘汰</li>
+                <li>每人开局有 40 点护甲。护甲先承受伤害，用完后才扣生命。停手约 2.4 秒后护甲会慢慢恢复</li>
+                <li>护盾道具和护甲分开：护盾只挡住下一次攻击，不会补充护甲</li>
+                <li>护甲道具会把护甲补满。满护甲时，受到的击退减少 35%</li>
+                <li>新武器包括冲锋枪、狙击枪、火箭筒、手雷、长矛和剑，有弹药的武器会在角色旁显示剩余数量</li>
+                <li>冲锋枪几乎推不动人，手枪和霰弹枪推得更开，球棒、狙击枪和爆炸会把人打飞</li>
+                <li>菜单和暂停里可以打开击退设置，用滑条调整每件武器的击退，并恢复默认</li>
+                <li>道具箱会偶尔出现：加速、护盾、喷气背包、护甲。拿到喷气背包后，空中再按跳跃可向上喷气</li>
+                <li>决出胜负的那一下会短暂放慢，方便看清淘汰</li>
+                <li>单人和本地双人中，任意一方先赢满 5 回合，这一场结束。未满 5 回合时继续下一回合，比分继续累计</li>
+                <li>电脑难度可选简单、普通、困难，单人和闯关都会记住你的选择</li>
+                <li>闯关模式共 8 关，地图一关比一关险，失败可重试。闯关仍是一关一胜，打完 8 关显示通关</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="pause" class="overlay panel hidden">
+          <h2>已暂停</h2>
+          <p>按 <kbd>P</kbd> 继续，或按 <kbd>Esc</kbd> 返回菜单。</p>
+          <div class="mode-row">
+            <button type="button" class="primary" id="pauseResumeBtn">继续</button>
+            <button type="button" id="pauseKnockBtn">击退设置</button>
+            <button type="button" id="pauseMenuBtn">返回菜单</button>
+          </div>
+        </section>
+
+        <section id="knockPanel" class="overlay panel hidden">
+          <h2>武器击退</h2>
+          <p class="lead">拖动滑条调整每件武器把人推开的距离。改完立刻生效，并保存在本地。狙击枪也可以在这里调整。</p>
+          <div id="knockList" class="knock-list"></div>
+          <div class="mode-row">
+            <button type="button" id="knockResetBtn">恢复默认</button>
+            <button type="button" class="primary" id="knockCloseBtn">返回</button>
+          </div>
+        </section>
+
+        <section id="result" class="overlay panel hidden">
+          <h2 id="resultTitle">回合结束</h2>
+          <p id="resultText"></p>
+          <div class="mode-row">
+            <button type="button" class="primary" id="againBtn">再来一回合</button>
+            <button type="button" id="menuBtn">返回菜单</button>
+          </div>
+        </section>
+      </main>
+
+      <footer class="helpbar" id="helpbar">
+        玩家1：A/D 移动 · W/空格 跳跃 · S 落下 · J 攻击（拿枪或火箭筒可按住连射） · K 踢 · L 抓/投 · 按住 W/S 瞄准 · Q 丢弃武器　|　R 重开 · P 暂停 · Esc 菜单
+      </footer>
+    </div>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

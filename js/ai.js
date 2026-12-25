@@ -1,0 +1,421 @@
+import { groundBelow, spikeAhead } from "./arena.js";
+import { fighterFeet } from "./fighter.js";
+import { weaponDef } from "./weapons.js";
+
+const PROFILES = {
+  1: { delay: 0.58, moveDelay: 0.2, aimError: 0.66, weaponRange: 140, weaponChance: 0.28, pickupChance: 0.22, fireEvery: 11, gunInterval: 0.52, aggression: 0.22, dodge: 0.58, climb: 0.62, hold: 92 },
+  2: { delay: 0.28, moveDelay: 0.08, aimError: 0.28, weaponRange: 260, weaponChance: 0.78, pickupChance: 0.62, fireEvery: 7, gunInterval: 0.26, aggression: 0.66, dodge: 0.76, climb: 0.92, hold: 46 },
+  3: { delay: 0.1, moveDelay: 0, aimError: 0.08, weaponRange: 420, weaponChance: 1, pickupChance: 0.92, fireEvery: 4, gunInterval: 0.08, aggression: 1, dodge: 0.98, climb: 1, hold: 30 },
+  4: { delay: 0.06, moveDelay: 0, aimError: 0.04, weaponRange: 460, weaponChance: 1, pickupChance: 1, fireEvery: 4, gunInterval: 0.08, aggression: 1, dodge: 1, climb: 1, hold: 28 },
+  5: { delay: 0.03, moveDelay: 0, aimError: 0.02, weaponRange: 520, weaponChance: 1, pickupChance: 1, fireEvery: 3, gunInterval: 0.07, aggression: 1, dodge: 1, climb: 1, hold: 24 },
+};
+
+function profileFor(level) {
+  const key = Math.max(1, Math.min(5, Math.round(level) || 1));
+  return PROFILES[key];
+}
+
+function emptyIntent() {
+  return {
+    left: false,
+    right: false,
+    jump: false,
+    jumpPressed: false,
+    down: false,
+    dropThrough: false,
+    aimUp: false,
+    aimDown: false,
+    attack: false,
+    kick: false,
+    grab: false,
+    dropWeapon: false,
+  };
+}
+
+function nearestLiving(self, fighters) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const other of fighters) {
+    if (other.id === self.id || !other.alive) continue;
+    const dx = other.x - self.x;
+    const dy = other.y - self.y;
+    const dist = dx * dx + dy * dy;
+    if (dist < bestDist) {
+      best = other;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+function nearestWeapon(self, weapons) {
+  let best = null;
+  let bestDist = Infinity;
+  const feet = fighterFeet(self);
+  for (const weapon of weapons) {
+    const dx = weapon.x - feet.x;
+    const dy = weapon.y - feet.y;
+    const dist = dx * dx + dy * dy;
+    if (dist < bestDist) {
+      best = weapon;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+function nearestPickup(self, pickups) {
+  return nearestWeapon(self, pickups || []);
+}
+
+function edgeDanger(self, platforms, dir) {
+  if (!self.onGround || dir === 0) return false;
+  const feet = fighterFeet(self);
+  const probeX = feet.x + dir * 28;
+  return !groundBelow(platforms, probeX, feet.y - 4, 36);
+}
+
+function landingAhead(platforms, x, feetY, dir, reach = 78) {
+  const probeX = x + dir * reach;
+  let best = null;
+  for (const p of platforms) {
+    if (probeX < p.x - 8 || probeX > p.x + p.w + 8) continue;
+    if (p.y < feetY - 128 || p.y > feetY + 96) continue;
+    if (!best || Math.abs(p.y - feetY) < Math.abs(best.y - feetY)) best = p;
+  }
+  return best;
+}
+
+function climbPlatform(self, platforms, targetY) {
+  const feet = fighterFeet(self);
+  if (targetY >= feet.y - 28) return null;
+  let best = null;
+  let bestScore = Infinity;
+  for (const p of platforms) {
+    const rise = feet.y - p.y;
+    if (rise < 24 || rise > 128) continue;
+    const landX = Math.max(p.x + 12, Math.min(p.x + p.w - 12, feet.x));
+    const dx = Math.abs(landX - feet.x);
+    const reach = p.move ? 210 : 150;
+    if (dx > reach) continue;
+    const score = rise * 1.4 + dx + (p.move ? 12 : 0);
+    if (score < bestScore) {
+      best = p;
+      bestScore = score;
+    }
+  }
+  if (best) return best;
+  for (const p of platforms) {
+    if (!p.move) continue;
+    const landX = Math.max(p.x + 12, Math.min(p.x + p.w - 12, feet.x));
+    const dx = Math.abs(landX - feet.x);
+    if (dx > 240) continue;
+    const score = dx + Math.abs(feet.y - p.y) * 0.2;
+    if (score < bestScore) {
+      best = p;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function withFreshMove(brain, fresh) {
+  return {
+    ...fresh,
+    attack: false,
+    kick: false,
+    grab: false,
+    aimUp: brain.intent.aimUp,
+    aimDown: brain.intent.aimDown,
+  };
+}
+
+function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
+  const profile = profileFor(level);
+  const platforms = arena.platforms;
+  const spikes = arena.spikes || [];
+  const intent = emptyIntent();
+  if (!self.alive || self.stun > 0 || self.grabbedById) return intent;
+
+  const enemy = nearestLiving(self, fighters);
+  if (!enemy) return intent;
+
+  const feet = fighterFeet(self);
+  const enemyFeet = fighterFeet(enemy);
+  const dx = enemyFeet.x - feet.x;
+  const dy = enemyFeet.y - feet.y;
+  const absDx = Math.abs(dx);
+  const dir = dx >= 0 ? 1 : -1;
+
+  const wantWeapon = !self.weapon ? nearestWeapon(self, weapons) : null;
+  const wantPickup = nearestPickup(self, pickups);
+  let targetX = enemyFeet.x;
+  let targetY = enemyFeet.y;
+  let chasingWeapon = false;
+  const weaponDist = wantWeapon ? Math.hypot(wantWeapon.x - feet.x, wantWeapon.y - feet.y) : Infinity;
+  const pickupDist = wantPickup ? Math.hypot(wantPickup.x - feet.x, wantPickup.y - feet.y) : Infinity;
+  if (
+    wantWeapon &&
+    weaponDist < profile.weaponRange &&
+    rolls.weapon < profile.weaponChance
+  ) {
+    targetX = wantWeapon.x;
+    targetY = wantWeapon.y;
+    chasingWeapon = true;
+  }
+  if (
+    wantPickup &&
+    pickupDist < profile.weaponRange &&
+    rolls.pickup < profile.pickupChance &&
+    (!chasingWeapon || pickupDist + 36 < weaponDist)
+  ) {
+    targetX = wantPickup.x;
+    targetY = wantPickup.y;
+    chasingWeapon = true;
+  }
+
+  const moveDir = targetX >= feet.x ? 1 : -1;
+  const held = self.weapon ? weaponDef(self.weapon.typeId) : null;
+  const holdDistance = !held || held.kind === "melee"
+    ? profile.hold
+    : held.id === "sniper" || held.kind === "rocket" || held.kind === "throw"
+      ? 190
+      : held.id === "smg"
+        ? 110
+        : 150;
+  const cautious = rolls.aggression > profile.aggression;
+  const shouldAdvance = chasingWeapon || absDx > holdDistance || Math.abs(dy) > 50;
+  const shouldRetreat = !chasingWeapon && cautious && absDx < holdDistance + 18 && self.onGround;
+
+  if (shouldRetreat) {
+    if (dir < 0) intent.right = true;
+    else intent.left = true;
+  } else if (shouldAdvance) {
+    if (moveDir < 0) intent.left = true;
+    else intent.right = true;
+  } else if (!chasingWeapon && held && held.kind !== "melee" && absDx < 70) {
+    if (dir < 0) intent.right = true;
+    else intent.left = true;
+  }
+
+  const goingDir = intent.left ? -1 : intent.right ? 1 : 0;
+  const spikeLook = profile.dodge >= 0.9 ? 34 : 22;
+  if (goingDir && spikeAhead(spikes, feet.x + goingDir * (spikeLook - 26), feet.y, goingDir)) {
+    if (self.onGround) {
+      intent.jump = true;
+      intent.jumpPressed = true;
+    } else {
+      intent.left = false;
+      intent.right = false;
+    }
+  }
+
+  if (edgeDanger(self, platforms, goingDir)) {
+    const landing = landingAhead(platforms, feet.x, feet.y, goingDir);
+    if (landing && self.onGround) {
+      intent.jump = true;
+      intent.jumpPressed = true;
+    } else {
+      intent.left = false;
+      intent.right = false;
+      intent.jump = false;
+      intent.jumpPressed = false;
+    }
+  }
+
+  const climb = rolls.climb < profile.climb ? climbPlatform(self, platforms, targetY) : null;
+  if (climb) {
+    let landX = Math.max(climb.x + 16, Math.min(climb.x + climb.w - 16, feet.x));
+    const spikeOnLand = spikes.some(
+      (s) => landX > s.x - 10 && landX < s.x + s.w + 10 && climb.y >= s.y - 4 && climb.y <= s.y + s.h + 6,
+    );
+    if (spikeOnLand) {
+      const left = climb.x + 22;
+      const right = climb.x + climb.w - 22;
+      landX = Math.abs(feet.x - left) <= Math.abs(feet.x - right) ? left : right;
+    }
+    intent.left = feet.x > landX + 6;
+    intent.right = feet.x < landX - 6;
+    const under = feet.x > climb.x - 4 && feet.x < climb.x + climb.w + 4;
+    const climbDir = intent.right ? 1 : intent.left ? -1 : 0;
+    const rise = feet.y - climb.y;
+    const canMount = rise >= 24 && rise <= 128;
+    if (self.onGround && canMount && (under || (climbDir && edgeDanger(self, platforms, climbDir)))) {
+      intent.jump = true;
+      intent.jumpPressed = true;
+    } else if (self.onGround && climb.move && !canMount) {
+      intent.jump = false;
+      intent.jumpPressed = false;
+      if (climbDir && edgeDanger(self, platforms, climbDir)) {
+        intent.left = false;
+        intent.right = false;
+      }
+    }
+  } else if (self.onGround && targetY < feet.y - 36 && Math.abs(targetX - feet.x) < 160 && rolls.climb < profile.climb) {
+    intent.jump = true;
+    intent.jumpPressed = true;
+  }
+
+  if (self.onGround && self.onOneWay && targetY > feet.y + 50 && Math.abs(targetX - feet.x) < 70) {
+    intent.dropThrough = true;
+    intent.down = true;
+  }
+
+  if (!self.onGround) {
+    const pad = groundBelow(platforms, feet.x, feet.y, 150);
+    if (!pad) {
+      let best = null;
+      let bestDist = Infinity;
+      for (const p of platforms) {
+        if (p.y < feet.y - 8 || p.y > feet.y + 150) continue;
+        const landX = Math.max(p.x + 18, Math.min(p.x + p.w - 18, feet.x));
+        const dist = Math.abs(landX - feet.x);
+        if (dist < bestDist && dist < 120) {
+          best = landX;
+          bestDist = dist;
+        }
+      }
+      if (best != null) {
+        intent.left = feet.x > best + 4;
+        intent.right = feet.x < best - 4;
+      }
+    }
+  }
+
+  if (!self.onGround && self.vy > 80 && !groundBelow(platforms, feet.x, feet.y, 80)) {
+    const recover = groundBelow(platforms, feet.x + self.facing * 40, feet.y, 160);
+    if (recover) {
+      intent.left = self.facing < 0;
+      intent.right = self.facing > 0;
+    }
+  }
+
+  if (self.jetpack > 0 && self.jetFuel > 0 && !self.onGround) {
+    const fallingOff = self.vy > 60 && !groundBelow(platforms, feet.x, feet.y, 90);
+    const needClimb = targetY < feet.y - 46;
+    if (fallingOff || needClimb) {
+      intent.jump = true;
+      intent.jumpPressed = true;
+    }
+  }
+
+  if (chasingWeapon) return intent;
+
+  const aligned = Math.abs(dy) < 46;
+  const pulse = Math.floor(time * 6 + self.id) % profile.fireEvery;
+
+  if (self.grabbingId) {
+    if (pulse === 0) intent.grab = true;
+    return intent;
+  }
+
+  if (held && (held.kind === "gun" || held.kind === "rocket" || held.kind === "throw")) {
+    const facingEnemy = Math.sign(dx || self.facing) === self.facing;
+    if (!facingEnemy && absDx > 36 && rolls.aim >= profile.aimError * 0.45) {
+      intent.left = dir < 0;
+      intent.right = dir > 0;
+    }
+    const minRange = held.kind === "rocket" || held.kind === "throw" ? 120 : 36;
+    const maxRange = held.id === "sniper" ? 520 : held.kind === "throw" ? 300 : 380;
+    const tooCloseBlast = (held.kind === "rocket" || held.kind === "throw") && absDx < minRange;
+    if (tooCloseBlast) {
+      if (dir < 0) intent.right = true;
+      else intent.left = true;
+    }
+    const canShoot = absDx < maxRange && absDx > minRange && facingEnemy && rolls.aim >= profile.aimError * 0.55;
+    if (canShoot) {
+      intent.attack = true;
+      if (held.kind === "throw") intent.aimUp = dy < 20;
+      else if (rolls.aim < profile.aimError) {
+        if (rolls.aimSide < 0.5) intent.aimUp = true;
+        else intent.aimDown = true;
+      } else if (dy < -50) intent.aimUp = true;
+      else if (dy > 50) intent.aimDown = true;
+    } else if (absDx < 40 && aligned && pulse === 2) {
+      intent.kick = true;
+    }
+    return intent;
+  }
+
+  if (held && held.kind === "melee" && absDx < held.range + 8 && aligned && pulse <= 1) {
+    intent.attack = true;
+    return intent;
+  }
+
+  if (absDx < 42 && aligned) {
+    if (pulse === 1 && rolls.aggression < profile.aggression) intent.grab = true;
+    else if (pulse === 3 && rolls.aggression < profile.aggression + 0.15) intent.kick = true;
+    else if ((pulse === 5 || (level >= 3 && pulse === 2)) && rolls.aggression < profile.aggression + 0.2) intent.attack = true;
+  } else if (absDx < 60 && aligned && pulse === 0 && rolls.aggression < profile.aggression) {
+    intent.kick = true;
+  }
+
+  return intent;
+}
+
+export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups = []) {
+  const profile = profileFor(level);
+  if (!self.aiBrain) self.aiBrain = { nextThink: 0, nextMove: 0, nextShot: 0, intent: emptyIntent(), rolls: null };
+  const fresh = time >= self.aiBrain.nextThink || !self.aiBrain.rolls;
+  const freshMove = fresh || time >= self.aiBrain.nextMove || profile.moveDelay <= 0;
+  if (fresh) {
+    self.aiBrain.rolls = {
+      weapon: Math.random(),
+      pickup: Math.random(),
+      dodge: Math.random(),
+      climb: Math.random(),
+      aggression: Math.random(),
+      aim: Math.random(),
+      aimSide: Math.random(),
+    };
+  }
+  const intent = decideAi(self, fighters, weapons, arena, time, level, self.aiBrain.rolls, pickups);
+  if (!freshMove) {
+    intent.left = self.aiBrain.intent.left;
+    intent.right = self.aiBrain.intent.right;
+    const feet = fighterFeet(self);
+    const goingDir = intent.left ? -1 : intent.right ? 1 : 0;
+    if (goingDir && edgeDanger(self, arena.platforms, goingDir)) {
+      intent.left = false;
+      intent.right = false;
+    }
+    if (goingDir && spikeAhead(arena.spikes || [], feet.x, feet.y, goingDir)) {
+      intent.left = false;
+      intent.right = false;
+      if (self.onGround) {
+        intent.jump = true;
+        intent.jumpPressed = true;
+      }
+    }
+  } else {
+    self.aiBrain.nextMove = time + profile.moveDelay;
+  }
+  const heldDef = self.weapon ? weaponDef(self.weapon.typeId) : null;
+  const gun = Boolean(heldDef && heldDef.kind !== "melee");
+  const shotGap = heldDef ? Math.max(profile.gunInterval, heldDef.cooldown) : profile.gunInterval;
+  if (!fresh) {
+    const held = withFreshMove(self.aiBrain, intent);
+    if (gun && intent.attack && time >= self.aiBrain.nextShot) {
+      held.attack = true;
+      held.aimUp = intent.aimUp;
+      held.aimDown = intent.aimDown;
+      self.aiBrain.nextShot = time + shotGap;
+    }
+    if (self.jetpack > 0 && self.jetFuel > 0 && !self.onGround && intent.jumpPressed) {
+      held.jump = true;
+      held.jumpPressed = true;
+    }
+    return held;
+  }
+  if (gun && intent.attack) {
+    if (time < self.aiBrain.nextShot) intent.attack = false;
+    else self.aiBrain.nextShot = time + shotGap;
+  }
+  self.aiBrain.intent = intent;
+  self.aiBrain.nextThink = time + profile.delay;
+  return intent;
+}
+
+export function aiProfile(level) {
+  return { ...profileFor(level) };
+}
