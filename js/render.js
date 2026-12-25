@@ -1,4 +1,4 @@
-import { LAVA_Y, MAX_ARMOR, MAX_HP, VIEW_H, VIEW_W } from "./constants.js";
+import { LAVA_Y, MATCH_WINS, MAX_ARMOR, MAX_HP, VIEW_H, VIEW_W } from "./constants.js";
 import { weaponDef } from "./weapons.js";
 import { pickupDef } from "./pickups.js";
 
@@ -312,7 +312,7 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawWeaponIcon(ctx, typeId, x, y, facing = 1, scale = 1) {
+export function drawWeaponIcon(ctx, typeId, x, y, facing = 1, scale = 1) {
   const def = weaponDef(typeId);
   ctx.save();
   ctx.translate(x, y);
@@ -535,7 +535,7 @@ function drawWeaponIcon(ctx, typeId, x, y, facing = 1, scale = 1) {
   ctx.restore();
 }
 
-function drawPickupIcon(ctx, typeId, x, y) {
+export function drawPickupIcon(ctx, typeId, x, y) {
   const def = pickupDef(typeId);
   ctx.save();
   ctx.translate(x, y);
@@ -773,7 +773,7 @@ function drawHat(ctx, look, cx, headY, color, face) {
   ctx.restore();
 }
 
-function drawStick(ctx, fighter) {
+function drawStick(ctx, fighter, preview = false) {
   const cx = fighter.x + fighter.w / 2;
   const feet = fighter.y + fighter.h;
   const flash = fighter.hitFlash > 0;
@@ -881,7 +881,7 @@ function drawStick(ctx, fighter) {
 
   ctx.restore();
 
-  if (fighter.alive) {
+  if (fighter.alive && !preview) {
     const barW = 36;
     const barX = cx - barW / 2;
     const hpY = fighter.y - 12;
@@ -889,11 +889,40 @@ function drawStick(ctx, fighter) {
     ctx.fillRect(barX, hpY, barW, 4.5);
     ctx.fillStyle = fighter.hp > 35 ? fighter.color : "#ff6b57";
     ctx.fillRect(barX, hpY, barW * (fighter.hp / MAX_HP), 4.5);
-    const armorY = fighter.y - 6.4;
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(barX, armorY, barW, 3.2);
-    ctx.fillStyle = "#9fd4ff";
-    ctx.fillRect(barX, armorY, barW * Math.max(0, fighter.armor / MAX_ARMOR), 3.2);
+
+    // 护甲条放在脚下，满甲时在右侧加一个小盾标记
+    const armorW = 30;
+    const armorX = cx - armorW / 2;
+    const armorY = feet + 4.5;
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(armorX - 1, armorY - 1, armorW + 2, 6);
+    ctx.fillStyle = "rgba(213,228,242,0.16)";
+    ctx.fillRect(armorX, armorY, armorW, 4);
+    const armorRatio = Math.max(0, Math.min(1, fighter.armor / MAX_ARMOR));
+    if (armorRatio > 0) {
+      ctx.fillStyle = "#9fd4ff";
+      ctx.fillRect(armorX, armorY, armorW * armorRatio, 4);
+    }
+    if (fighter.armor >= MAX_ARMOR) drawArmorShield(ctx, armorX + armorW + 8, armorY + 2, 0.56);
+
+    // 加速、护盾、喷气背包只显示小图标，不再在脚下写文字
+    const buffIcons = [];
+    if (fighter.haste > 0) buffIcons.push("haste");
+    if (fighter.shield > 0) buffIcons.push("shield");
+    if (fighter.jetpack > 0) buffIcons.push("jetpack");
+    if (buffIcons.length) {
+      const gap = 16;
+      let iconX = cx - ((buffIcons.length - 1) * gap) / 2;
+      const iconY = feet + 17.5;
+      for (const typeId of buffIcons) {
+        ctx.save();
+        ctx.translate(iconX, iconY);
+        ctx.scale(0.72, 0.72);
+        drawPickupIcon(ctx, typeId, 0, 0);
+        ctx.restore();
+        iconX += gap;
+      }
+    }
 
     if (fighter.shield > 0 || fighter.shieldFlash > 0) {
       ctx.strokeStyle = fighter.shield > 0 ? "rgba(122, 215, 255, 0.9)" : "rgba(232, 247, 255, 0.7)";
@@ -919,6 +948,70 @@ function lookHidesEyes(look) {
   return look === "visor" || look === "helm";
 }
 
+function drawArmorShield(ctx, x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#d5e4f2";
+  ctx.strokeStyle = "#f4efe4";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(0, -9);
+  ctx.lineTo(8, -5);
+  ctx.lineTo(7.2, 3);
+  ctx.lineTo(0, 9);
+  ctx.lineTo(-7.2, 3);
+  ctx.lineTo(-8, -5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = "#6f8da4";
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(-3.4, 0.2);
+  ctx.lineTo(-0.8, 2.8);
+  ctx.lineTo(4, -2.4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 仅供界面预览：复用游戏里画火柴人的代码，不参与战斗，也不绘制血条/护甲条等 HUD。
+export function drawFighterPreview(ctx, look, color, cx, baseline, scale = 1, facing = 1, weaponId = null) {
+  const fighter = {
+    x: -14,
+    y: -58,
+    w: 28,
+    h: 58,
+    rot: 0,
+    alive: true,
+    color,
+    hitFlash: 0,
+    walkCycle: 0,
+    onGround: true,
+    punchAnim: 0,
+    kickAnim: 0,
+    swingAnim: 0,
+    grabAnim: 0,
+    grabbingId: null,
+    facing,
+    look,
+    jetpack: 0,
+    jetBoost: 0,
+    weapon: weaponId ? { typeId: weaponId } : null,
+    hp: MAX_HP,
+    armor: 0,
+    shield: 0,
+    shieldFlash: 0,
+    haste: 0,
+    jetFuel: 0,
+  };
+  ctx.save();
+  ctx.translate(cx, baseline);
+  ctx.scale(scale, scale);
+  drawStick(ctx, fighter, true);
+  ctx.restore();
+}
+
 function drawFighterNames(ctx, fighters) {
   ctx.textAlign = "center";
   for (const fighter of fighters) {
@@ -931,16 +1024,6 @@ function drawFighterNames(ctx, fighters) {
       ctx.font = "bold 12px 'WenQuanYi Micro Hei', sans-serif";
       ctx.fillStyle = "#f0b35a";
       ctx.fillText(String(fighter.weapon.ammo), cx + 32, fighter.y - 2);
-    }
-    const tags = [`护甲 ${Math.round(fighter.armor)}`];
-    if (fighter.armor >= MAX_ARMOR) tags.push("满甲减震");
-    if (fighter.haste > 0) tags.push(`加速 ${fighter.haste.toFixed(1)}`);
-    if (fighter.shield > 0) tags.push("护盾");
-    if (fighter.jetpack > 0) tags.push(`喷气 ${fighter.jetFuel}`);
-    if (tags.length) {
-      ctx.font = "11px 'WenQuanYi Micro Hei', sans-serif";
-      ctx.fillStyle = "#d7f4ea";
-      ctx.fillText(tags.join(" "), cx, fighter.y + fighter.h + 14);
     }
   }
 }
@@ -963,7 +1046,6 @@ export function renderGame(ctx, state) {
     ctx.fillStyle = "rgba(232,242,244,0.9)";
     ctx.font = "11px 'WenQuanYi Micro Hei', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(weapon.name, weapon.x, weapon.y - 24);
     ctx.restore();
   }
 
@@ -973,7 +1055,6 @@ export function renderGame(ctx, state) {
     ctx.fillStyle = "rgba(232,242,244,0.9)";
     ctx.font = "11px 'WenQuanYi Micro Hei', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(pickup.name, pickup.x, pickup.y - 16);
     ctx.restore();
   }
 
@@ -1064,43 +1145,146 @@ export function renderGame(ctx, state) {
   }
 }
 
-function drawHud(ctx, state) {
-  const { fighters, scores, round, modeLabel, weaponsLeft, phase, arenaName, campaign, difficultyName, arenaTierName } = state;
-  ctx.fillStyle = "rgba(8,14,20,0.5)";
-  ctx.fillRect(16, 12, 760, 50);
-  ctx.fillStyle = "#e8f2f4";
-  ctx.font = "14px 'WenQuanYi Micro Hei', sans-serif";
-  ctx.textAlign = "left";
-  const human = fighters.find((f) => f.isHuman);
-  const spectating = phase === "fight" && human && !human.alive;
-  const place = campaign
-    ? `第 ${campaign.stage}/${campaign.total} 关 · ${arenaName}`
-    : `第 ${round} 回合 · 先赢 5 · ${arenaName}`;
-  ctx.fillText(
-    spectating ? `${modeLabel}  ·  ${place}  ·  你已淘汰，观战中` : `${modeLabel}  ·  ${place}  ·  武器 ${weaponsLeft}`,
-    28,
-    32,
-  );
-  const diffLine = difficultyName
-    ? `难度 ${difficultyName}  ·  地图 ${arenaTierName || "普通"}`
-    : `地图 ${arenaTierName || "普通"}`;
-  const armorLine = fighters
-    .filter((f) => f.isHuman)
-    .map((f) => `${f.name} 护甲 ${Math.round(f.armor)}`)
-    .join("  ·  ");
-  ctx.fillStyle = "#f0b35a";
-  ctx.fillText(armorLine ? `${diffLine}  ·  ${armorLine}` : diffLine, 28, 52);
+function drawPortrait(ctx, fighter, cx, cy, r) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "rgba(232,242,244,0.07)";
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  ctx.fillStyle = fighter.color;
+  ctx.globalAlpha = 0.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy + r * 0.25, r * 1.05, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
 
-  let x = VIEW_W - 18;
-  ctx.textAlign = "right";
-  for (let i = fighters.length - 1; i >= 0; i--) {
-    const f = fighters[i];
-    const score = scores[f.name] || 0;
-    const label = `${f.name} ${score}胜`;
-    ctx.fillStyle = f.alive ? f.color : "#6b7378";
-    ctx.fillText(label, x, 32);
-    x -= ctx.measureText(label).width + 18;
+  ctx.beginPath();
+  ctx.arc(cx, cy + 1, 8.6, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(8,16,22,0.72)";
+  ctx.fill();
+  ctx.strokeStyle = fighter.color;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  if (!lookHidesEyes(fighter.look)) {
+    ctx.fillStyle = "#f4efe4";
+    ctx.beginPath();
+    ctx.arc(cx - 2.7, cy + 0.4, 1.05, 0, Math.PI * 2);
+    ctx.arc(cx + 2.7, cy + 0.4, 1.05, 0, Math.PI * 2);
+    ctx.fill();
   }
+  ctx.save();
+  ctx.translate(cx, cy + 1);
+  ctx.scale(0.68, 0.68);
+  drawHat(ctx, fighter.look, 0, 0, fighter.color, 1);
+  ctx.restore();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = fighter.alive ? fighter.color : "rgba(232,242,244,0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function drawHud(ctx, state) {
+  const { fighters, scores, modeLabel, arenaName, campaign } = state;
+  const fontFamily = "'WenQuanYi Micro Hei', 'Noto Sans SC', 'Microsoft YaHei', sans-serif";
+  const cy = 36;
+  const pipsW = (MATCH_WINS - 1) * 12 + 8;
+  const campaignText = campaign ? `第 ${campaign.stage}/${campaign.total} 关` : "";
+  const modeText = campaign ? "闯关模式" : modeLabel;
+
+  ctx.save();
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.font = `600 15px ${fontFamily}`;
+  const modeW = ctx.measureText(modeText).width;
+  const arenaW = ctx.measureText(arenaName).width;
+  const progressW = campaign ? ctx.measureText(campaignText).width : pipsW;
+  const sepW = 12;
+  const innerW = modeW + sepW + progressW + sepW + arenaW;
+  const panelX = 16;
+  const panelY = 12;
+  const panelW = innerW + 28;
+  const panelH = 48;
+
+  ctx.fillStyle = "rgba(8,14,20,0.62)";
+  roundRect(ctx, panelX, panelY, panelW, panelH, 14);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(126,224,200,0.2)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const drawSep = (x) => {
+    ctx.fillStyle = "rgba(232,242,244,0.42)";
+    ctx.beginPath();
+    ctx.arc(x + 2, cy, 2, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  let x = panelX + 14;
+  ctx.fillStyle = "#7ee0c8";
+  ctx.fillText(modeText, x, cy);
+  x += modeW;
+  drawSep(x + 4);
+  x += sepW;
+
+  if (campaign) {
+    ctx.fillStyle = "#e8f2f4";
+    ctx.fillText(campaignText, x, cy);
+    x += progressW;
+  } else {
+    // 五个点表示本场“先赢 5 回合”的进度：按当前领先者的胜场填充
+    const topScore = fighters.reduce((best, f) => Math.max(best, scores[f.name] || 0), 0);
+    const leaders = fighters.filter((f) => (scores[f.name] || 0) === topScore);
+    const fillColor = topScore > 0 && leaders.length === 1 ? leaders[0].color : "#7ee0c8";
+    const filled = Math.min(MATCH_WINS, topScore);
+    for (let i = 0; i < MATCH_WINS; i++) {
+      const px = x + 4 + i * 12;
+      ctx.beginPath();
+      ctx.arc(px, cy, 4, 0, Math.PI * 2);
+      if (i < filled) {
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = "rgba(232,242,244,0.1)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(232,242,244,0.4)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+    x += pipsW;
+  }
+  drawSep(x + 4);
+  x += sepW;
+  ctx.fillStyle = "#f0b35a";
+  ctx.fillText(arenaName, x, cy);
+
+  // 右上角：每名角色一个小头像 + 胜场数字
+  const cardW = 64;
+  const cardH = 44;
+  const gap = 8;
+  const topY = 12;
+  const totalW = fighters.length * cardW + Math.max(0, fighters.length - 1) * gap;
+  let cardX = VIEW_W - 16 - totalW;
+  for (const fighter of fighters) {
+    ctx.fillStyle = "rgba(8,14,20,0.62)";
+    roundRect(ctx, cardX, topY, cardW, cardH, 12);
+    ctx.fill();
+    ctx.strokeStyle = fighter.alive ? "rgba(126,224,200,0.16)" : "rgba(232,242,244,0.08)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    drawPortrait(ctx, fighter, cardX + 21, topY + cardH / 2, 15);
+    ctx.font = `700 18px ${fontFamily}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = fighter.alive ? "#f4f7f8" : "#9bb0b8";
+    ctx.fillText(String(scores[fighter.name] || 0), cardX + 41, topY + cardH / 2 + 1);
+    cardX += cardW + gap;
+  }
+  ctx.restore();
 }
 
 export function renderMenuBackdrop(ctx, time) {

@@ -12,9 +12,14 @@ import {
   resetKnockback,
   saveKnockback,
 } from "./knockback.js";
+import { paintKnockIcon, paintLegendArt, paintLookPreview, paintModeArt } from "./ui-art.js";
 
 const canvas = document.getElementById("game");
 const menu = document.getElementById("menu");
+const helpPage = document.getElementById("howTo");
+const topbarActions = document.getElementById("topbarActions");
+const helpBtn = document.getElementById("helpBtn");
+const helpBackBtn = document.getElementById("helpBackBtn");
 const pause = document.getElementById("pause");
 const knockPanel = document.getElementById("knockPanel");
 const knockList = document.getElementById("knockList");
@@ -22,24 +27,7 @@ const result = document.getElementById("result");
 const resultTitle = document.getElementById("resultTitle");
 const resultText = document.getElementById("resultText");
 const againBtn = document.getElementById("againBtn");
-const topMeta = document.getElementById("topMeta");
 const helpbar = document.getElementById("helpbar");
-
-const P1_CONTROLS_HELP =
-  "玩家1：A/D 移动 · W/空格 跳跃 · S 落下 · J 攻击（F 备用；空手出拳，持械使用武器，枪或火箭筒可按住连射，抓人时投出） · K 踢击（G 备用；持械也能踢，抓人时投出） · 同时按 J+K 抓取 · 先按住下再按 K 扔出当前武器（空手无效、不会落下；抓人时改为向下投掷人） · 按住 W/S 瞄准（原 H/L/Q 不再使用）";
-const P2_CONTROLS_HELP =
-  "玩家2：方向键移动/跳跃/落下 · 主键盘或小键盘 1 攻击 · 主键盘或小键盘 2 踢击 · 同时按 1+2 抓取 · 先按住下再按 2 扔出当前武器（空手无效、不会落下；抓人时改为向下投掷人；3、0 不再使用）";
-const AUTO_SWAP_HELP =
-  "空手走过武器自动捡起；拿着武器走过另一把会自动换成地上那把，换下的武器掉在原地并有短暂拾取延迟";
-const WEAPON_DEFAULT_HELP =
-  "武器默认击退：冲锋枪 50、手枪 110、霰弹枪 140、手雷直击 200、长矛 240、火箭筒直击 280、剑 360、球棒 600、火箭筒爆炸 700、手雷爆炸 900、狙击枪 700";
-
-const HELP = {
-  menu: `${P1_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重开 · P 暂停 · Esc 菜单`,
-  solo: `${P1_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重开 · P 暂停 · Esc 菜单`,
-  duo: `${P1_CONTROLS_HELP}　|　${P2_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重开 · P 暂停`,
-  campaign: `${P1_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重试本关 · P 暂停 · Esc 菜单`,
-};
 
 const input = new Input();
 const sfx = new Sfx();
@@ -47,6 +35,18 @@ const sfx = new Sfx();
 const ui = {
   showMenu(show) {
     menu.classList.toggle("hidden", !show);
+    topbarActions.classList.toggle("hidden", !show);
+    if (show) helpPage.classList.add("hidden");
+  },
+  showHelp(show) {
+    helpPage.classList.toggle("hidden", !show);
+    if (show) {
+      menu.classList.add("hidden");
+      topbarActions.classList.add("hidden");
+    } else if (game && game.phase === "menu") {
+      menu.classList.remove("hidden");
+      topbarActions.classList.remove("hidden");
+    }
   },
   showPause(show) {
     pause.classList.toggle("hidden", !show);
@@ -55,8 +55,10 @@ const ui = {
     knockPanel.classList.add("hidden");
     if (game) game.settingsOpen = false;
     if (!game) return;
-    if (game.phase === "menu") menu.classList.remove("hidden");
-    else if (game.paused) pause.classList.remove("hidden");
+    if (game.phase === "menu") {
+      menu.classList.remove("hidden");
+      topbarActions.classList.remove("hidden");
+    } else if (game.paused) pause.classList.remove("hidden");
   },
   showResult(show, title, text, againLabel) {
     result.classList.toggle("hidden", !show);
@@ -64,14 +66,10 @@ const ui = {
     if (text) resultText.textContent = text;
     if (againLabel) againBtn.textContent = againLabel;
   },
-  setMeta(text) {
-    topMeta.textContent = text;
-  },
+  // 顶部不再显示状态文字；保留空方法让游戏的状态切换代码保持原样。
+  setMeta() {},
   setHelp(mode) {
-    if (mode === "duo") helpbar.textContent = HELP.duo;
-    else if (mode === "campaign") helpbar.textContent = HELP.campaign;
-    else if (mode === "menu") helpbar.textContent = HELP.menu;
-    else helpbar.textContent = HELP.solo;
+    helpbar.classList.toggle("duo", mode === "duo");
   },
 };
 
@@ -89,7 +87,9 @@ function syncKnockControls(values = knockbackValues()) {
 function openKnockSettings() {
   syncKnockControls(loadKnockback());
   menu.classList.add("hidden");
+  helpPage.classList.add("hidden");
   pause.classList.add("hidden");
+  topbarActions.classList.add("hidden");
   knockPanel.classList.remove("hidden");
   game.settingsOpen = true;
 }
@@ -98,22 +98,46 @@ for (const control of KNOCK_CONTROLS) {
   const row = document.createElement("div");
   row.className = "knock-row";
   row.innerHTML = `
-    <label for="knock-${control.id}">${control.name}</label>
+    <label class="knock-icon" for="knock-${control.id}" title="${control.name}" aria-label="${control.name}">
+      <canvas data-knock-icon aria-hidden="true"></canvas>
+    </label>
     <input id="knock-${control.id}" data-knock="${control.id}" type="range" min="${KNOCK_MIN}" max="${KNOCK_MAX}" step="${KNOCK_STEP}" />
     <output data-knock-value="${control.id}"></output>
   `;
   knockList.appendChild(row);
+  paintKnockIcon(row.querySelector("canvas"), control);
 }
 
 game = new Game(canvas, input, sfx, ui);
-const diffHint = document.getElementById("diffHint");
+
+function paintPreviewArt() {
+  const looks = { p1: loadLook("p1"), p2: loadLook("p2") };
+  document.querySelectorAll("canvas[data-art]").forEach((el) => {
+    const art = el.dataset.art;
+    if (art === "campaign" || art === "solo1" || art === "solo2" || art === "solo3" || art === "duo") {
+      paintModeArt(el, art, looks);
+    } else if (art === "legend-armor") {
+      paintLegendArt(el, "armor");
+    } else if (art === "legend-swap") {
+      paintLegendArt(el, "swap");
+    } else if (art === "legend-pickups") {
+      paintLegendArt(el, "pickups");
+    } else if (art === "legend-full-armor") {
+      paintLegendArt(el, "full-armor");
+    }
+  });
+  document.querySelectorAll("canvas[data-look-preview]").forEach((el) => {
+    paintLookPreview(el, el.dataset.lookPreview, el.dataset.lookSlot);
+  });
+}
 
 function syncDifficultyButtons() {
   const current = game.difficulty();
   document.querySelectorAll("[data-diff]").forEach((button) => {
-    button.classList.toggle("diff-on", button.getAttribute("data-diff") === current.id);
+    const on = button.getAttribute("data-diff") === current.id;
+    button.classList.toggle("diff-on", on);
+    button.setAttribute("aria-pressed", String(on));
   });
-  if (diffHint) diffHint.textContent = `${current.name}：${current.hint}本地双人不受电脑难度影响。`;
 }
 
 function syncLookButtons() {
@@ -122,7 +146,9 @@ function syncLookButtons() {
   document.querySelectorAll("[data-look]").forEach((button) => {
     const slot = button.getAttribute("data-look-slot");
     const chosen = slot === "p2" ? p2 : p1;
-    button.classList.toggle("look-on", button.getAttribute("data-look") === chosen);
+    const on = button.getAttribute("data-look") === chosen;
+    button.classList.toggle("look-on", on);
+    button.setAttribute("aria-pressed", String(on));
   });
 }
 
@@ -144,6 +170,7 @@ document.querySelectorAll("[data-look]").forEach((button) => {
     const chosen = saveLook(slot, button.getAttribute("data-look"));
     game.setLook(slot, chosen);
     syncLookButtons();
+    paintPreviewArt();
   });
 });
 
@@ -158,6 +185,7 @@ syncDifficultyButtons();
 syncLookButtons();
 game.setLook("p1", loadLook("p1"));
 game.setLook("p2", loadLook("p2"));
+paintPreviewArt();
 
 againBtn.addEventListener("click", () => {
   unlockAudio();
@@ -166,6 +194,16 @@ againBtn.addEventListener("click", () => {
 
 document.getElementById("menuBtn").addEventListener("click", () => {
   game.returnToMenu();
+});
+
+helpBtn.addEventListener("click", () => {
+  unlockAudio();
+  ui.showHelp(true);
+});
+
+helpBackBtn.addEventListener("click", () => {
+  ui.showHelp(false);
+  helpBtn.focus();
 });
 
 document.getElementById("menuKnockBtn").addEventListener("click", () => {
