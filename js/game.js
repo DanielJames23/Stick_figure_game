@@ -185,6 +185,7 @@ export class Game {
     resetFighterIds();
     resetWeaponIds();
     resetPickupIds();
+    this.input.resetFight();
     this.arena = this.chooseArena();
     const info = this.modeInfo();
     const fighters = [];
@@ -388,7 +389,7 @@ export class Game {
   }
 
   intentFor(fighter) {
-    if (fighter.isHuman) return readHuman(this.input, fighter.keys);
+    if (fighter.isHuman) return readHuman(this.input, fighter.keys, fighter);
     return thinkAi(
       fighter,
       this.fighters,
@@ -489,12 +490,16 @@ export class Game {
     );
 
     for (const fighter of this.fighters) {
-      if (!fighter.alive || fighter.weapon || fighter.dropLock > 0 || fighter.grabbedById) continue;
+      if (!fighter.alive || fighter.dropLock > 0 || fighter.grabbedById) continue;
       const box = { x: fighter.x - 6, y: fighter.y, w: fighter.w + 12, h: fighter.h + 6 };
       const found = this.weapons.find(
         (w) => w.pickupDelay <= 0 && rectsOverlap(box, { x: w.x - 14, y: w.y - 10, w: 28, h: 22 }),
       );
       if (found) {
+        if (fighter.weapon) {
+          // 持械走过另一把武器：自动换成地上那把，旧武器不算扔出，掉在原地并有短暂的拾取延迟
+          this.addDrop(dropWeapon(fighter, false));
+        }
         fighter.weapon = { typeId: found.typeId, ammo: found.ammo };
         this.weapons = this.weapons.filter((w) => w.id !== found.id);
         this.sfx.pickup();
@@ -893,7 +898,22 @@ export class Game {
 
       if (fighter.pendingDrop) this.addDrop(dropWeapon(fighter, false));
 
-      if (intent.dropWeapon) this.addDrop(dropWeapon(fighter, true));
+      if (intent.dropWeapon) {
+        const canAct = fighter.alive && fighter.stun <= 0 && fighter.attackCd <= 0 && !fighter.grabbedById;
+        if (canAct) {
+          if (fighter.grabbingId) {
+            // 正抓着人并按住下时按踢击：向下投掷这个人，不扔武器
+            const before = this.fighters.map((f) => ({ hp: f.hp, armor: f.armor }));
+            releaseGrab(fighter, this.fighters, true);
+            fighter.attackCd = Math.max(fighter.attackCd, 0.34);
+            this.noteHits(before, fighter);
+            this.noteShields();
+          } else if (fighter.weapon) {
+            // 先按住下再按踢击：扔出当前武器；空手时什么也不做
+            this.addDrop(dropWeapon(fighter, true));
+          }
+        }
+      }
       if (intent.grab) {
         if (fighter.grabbingId) {
           const before = this.fighters.map((f) => ({ hp: f.hp, armor: f.armor }));
@@ -993,6 +1013,7 @@ export class Game {
   }
 
   update(dt) {
+    this.input.frame(dt);
     this.time += dt;
     this.handleGlobalKeys();
     if (this.phase === "menu" || this.paused) return;

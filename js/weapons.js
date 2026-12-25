@@ -44,6 +44,7 @@ export function createProjectile(ownerId, x, y, vx, vy, damage, knockback, color
     damage,
     knockback,
     color,
+    weaponId: extra.weaponId || null,
     life: extra.life || 1.15,
     kind: extra.kind || "bullet",
     gravity: extra.gravity || 0,

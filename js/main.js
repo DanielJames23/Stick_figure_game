@@ -25,12 +25,20 @@ const againBtn = document.getElementById("againBtn");
 const topMeta = document.getElementById("topMeta");
 const helpbar = document.getElementById("helpbar");
 
+const P1_CONTROLS_HELP =
+  "玩家1：A/D 移动 · W/空格 跳跃 · S 落下 · J 攻击（F 备用；空手出拳，持械使用武器，枪或火箭筒可按住连射，抓人时投出） · K 踢击（G 备用；持械也能踢，抓人时投出） · 同时按 J+K 抓取 · 先按住下再按 K 扔出当前武器（空手无效、不会落下；抓人时改为向下投掷人） · 按住 W/S 瞄准（原 H/L/Q 不再使用）";
+const P2_CONTROLS_HELP =
+  "玩家2：方向键移动/跳跃/落下 · 主键盘或小键盘 1 攻击 · 主键盘或小键盘 2 踢击 · 同时按 1+2 抓取 · 先按住下再按 2 扔出当前武器（空手无效、不会落下；抓人时改为向下投掷人；3、0 不再使用）";
+const AUTO_SWAP_HELP =
+  "空手走过武器自动捡起；拿着武器走过另一把会自动换成地上那把，换下的武器掉在原地并有短暂拾取延迟";
+const WEAPON_DEFAULT_HELP =
+  "武器默认击退：冲锋枪 50、手枪 110、霰弹枪 140、手雷直击 200、长矛 240、火箭筒直击 280、剑 360、球棒 600、火箭筒爆炸 700、手雷爆炸 900、狙击枪 700";
+
 const HELP = {
-  menu: "玩家1：A/D 移动 · W/空格 跳跃 · S 落下 · J 攻击（拿枪或火箭筒可按住连射） · K 踢 · L 抓/投 · 按住 W/S 瞄准 · Q 丢弃武器　|　R 重开 · P 暂停 · Esc 菜单",
-  solo: "玩家1：A/D 移动 · W/空格 跳跃 · S 落下 · J 攻击（拿枪或火箭筒可按住连射） · K 踢 · L 抓/投 · 按住 W/S 瞄准 · Q 丢弃武器　|　R 重开 · P 暂停 · Esc 菜单",
-  duo: "玩家1：A/D · W/空格跳 · S 落下 · J 攻击（拿枪或火箭筒可按住连射） · K 踢 · L 抓/投 · Q 丢弃　|　玩家2：方向键移动/跳跃/落下 · 小键盘或主键盘 1 攻击 · 2 踢 · 3 抓/投 · 0 丢弃　|　R 重开 · P 暂停",
-  campaign:
-    "闯关：A/D 移动 · W/空格 跳跃 · S 落下 · J 攻击（拿枪或火箭筒可按住连射） · K 踢 · L 抓/投 · 按住 W/S 瞄准 · Q 丢弃武器　|　R 重试本关 · P 暂停 · Esc 菜单",
+  menu: `${P1_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重开 · P 暂停 · Esc 菜单`,
+  solo: `${P1_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重开 · P 暂停 · Esc 菜单`,
+  duo: `${P1_CONTROLS_HELP}　|　${P2_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重开 · P 暂停`,
+  campaign: `${P1_CONTROLS_HELP}　|　${AUTO_SWAP_HELP}。${WEAPON_DEFAULT_HELP}　|　R 重试本关 · P 暂停 · Esc 菜单`,
 };
 
 const input = new Input();

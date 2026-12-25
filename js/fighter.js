@@ -505,12 +505,17 @@ export function tryKick(fighter, fighters) {
 
 export function tryUseWeapon(fighter, fighters, projectiles) {
   if (!fighter.alive || fighter.stun > 0 || fighter.attackCd > 0 || fighter.grabbedById) return [];
+  if (fighter.grabbingId) {
+    // 正抓着人时按攻击键只把人扔出去，不挥武器也不开火
+    releaseGrab(fighter, fighters, true);
+    fighter.attackCd = 0.28;
+    return [];
+  }
   if (!fighter.weapon) {
     tryPunch(fighter, fighters);
     return [];
   }
   const def = weaponDef(fighter.weapon.typeId);
-  if (fighter.grabbingId) releaseGrab(fighter, fighters, true);
 
   if (def.kind === "melee") {
     fighter.attackCd = def.cooldown;
@@ -556,6 +561,7 @@ export function tryUseWeapon(fighter, fighters, projectiles) {
           blastKnock: blastKnockOf(def.id),
           armed: 0.18,
           volley,
+          weaponId: def.id,
         },
       ),
     );
@@ -585,8 +591,9 @@ export function tryUseWeapon(fighter, fighters, projectiles) {
                 blastKnock: blastKnockOf(def.id),
                 armed: 0.08,
                 volley,
+                weaponId: def.id,
               }
-            : { life: def.life || 1.15, r: def.id === "sniper" ? 2.6 : 3.2, volley },
+            : { life: def.life || 1.15, r: def.id === "sniper" ? 2.6 : 3.2, volley, weaponId: def.id },
         ),
       );
     }
@@ -604,7 +611,7 @@ export function dropWeapon(fighter, tossed = true) {
     y: fighter.y + 18,
     vx: tossed ? fighter.facing * 180 + fighter.vx * 0.3 : fighter.vx * 0.2,
     vy: tossed ? -160 : -40,
-    // 只有按丢弃键扔出（tossed）的武器才算“扔出的武器”，可以在落地前砸人
+    // 只有主动扔出（按住下再按踢击）的武器才算“扔出的武器”，可以在落地前砸人
     thrown: Boolean(tossed),
     ownerId: fighter.id,
   };
@@ -617,7 +624,7 @@ export function dropWeapon(fighter, tossed = true) {
 export function applyHitFromProjectile(target, shot, attacker, fighters) {
   const len = Math.hypot(shot.vx, shot.vy) || 1;
   const knockX = (shot.vx / len) * shot.knockback;
-  const lift = shot.knockback >= 900 ? 150 : shot.knockback >= 320 ? 78 : 18;
+  const lift = weaponLiftOf(shot.weaponId, shot.knockback);
   const knockY = (shot.vy / len) * shot.knockback * 0.55 - lift;
   return hitFighter(target, attacker, shot.damage, knockX, knockY, 0.16, fighters, shot.volley || 0);
 }
@@ -628,10 +635,20 @@ export function thrownHitDamage(typeId) {
   return Math.max(1, Math.round((def ? def.damage : 0) * 0.5));
 }
 
+// 向上挑起按武器固定分档，不随默认击退或本地滑条变化：狙击枪高挑；球棒、剑、火箭筒、长矛中挑；其余低挑
+export function weaponLiftOf(typeId, fallbackKnockback = 0) {
+  if (typeId) {
+    if (typeId === "sniper") return 150;
+    if (typeId === "bat" || typeId === "sword" || typeId === "rocket" || typeId === "spear") return 78;
+    return 18;
+  }
+  return fallbackKnockback >= 900 ? 150 : fallbackKnockback >= 320 ? 78 : 18;
+}
+
 export function applyHitFromThrownWeapon(target, weapon, attacker, fighters) {
   const knock = knockbackOf(weapon.typeId) * 0.5;
   const dir = weapon.vx < 0 ? -1 : weapon.vx > 0 ? 1 : weapon.throwDir || 1;
-  const lift = knock >= 900 ? 150 : knock >= 320 ? 78 : 18;
+  const lift = weaponLiftOf(weapon.typeId, knock);
   return hitFighter(target, attacker, thrownHitDamage(weapon.typeId), dir * knock, -lift, 0.16, fighters);
 }
 
