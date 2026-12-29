@@ -136,6 +136,7 @@ function buildStageButtons() {
   CAMPAIGN_STAGES.forEach((stage, index) => {
     const button = document.createElement("button");
     button.type = "button";
+    button.className = "campaign-stage";
     button.setAttribute("data-campaign-stage", String(index));
     const stageNo = document.createElement("span");
     stageNo.className = "campaign-stage-index";

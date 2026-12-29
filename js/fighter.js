@@ -693,7 +693,9 @@ export function applyBlastHit(target, attacker, damage, knockX, knockY, fighters
 }
 
 export function killFighter(fighter, fighters) {
-  if (!fighter.alive) return null;
+  // 即使调用方已把 alive 设为 false（受击/环境伤害），也要立即解除抓取关系，
+  // 否则被抓者会被拖着陪葬、抓人者抱着尸体到下一帧
+  const wasAlive = fighter.alive;
   fighter.alive = false;
   fighter.hp = 0;
   if (fighter.grabbingId) releaseGrab(fighter, fighters, false);
@@ -702,5 +704,5 @@ export function killFighter(fighter, fighters) {
     if (holder) holder.grabbingId = null;
     fighter.grabbedById = null;
   }
-  return dropWeapon(fighter, false);
+  return wasAlive ? dropWeapon(fighter, false) : null;
 }

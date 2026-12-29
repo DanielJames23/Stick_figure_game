@@ -120,19 +120,16 @@ function makeContext() {
   );
 }
 
-// 记录 main.js 需要读取的 #id；其余按需惰性创建。
+// 元素 id 直接从 index.html 解析，避免界面重构后测试桩与页面漂移；
+// 另补 main.js 运行时查询但 HTML 里没有的兜底 id。
 const ELEMENT_IDS = [
-  "menu", "pause", "result", "resultTitle", "resultText", "againBtn",
-  "campaignPanel", "campaignSummary", "campaignContinueBtn", "campaignClearBtn",
-  "campaignNotice", "campaignStages", "campaignResultInfo", "campaignResultProgress",
-  "campaignResultNext", "campaignResultWarning", "campaignClearDialog",
-  "campaignClearError", "topbarActions", "helpbar", "knockList", "settingsPanel",
-  "difficultyList", "scoreboard", "canvas",
+  ...new Set([...readSource("index.html").matchAll(/id="([^"]+)"/g)].map((m) => m[1])),
+  "settingsPanel", "difficultyList", "scoreboard",
 ];
 
 function buildDocument() {
   const elements = new Map(ELEMENT_IDS.map((id) => [id, makeElement("div", id)]));
-  const canvas = elements.get("canvas");
+  const canvas = elements.get("game");
   canvas.width = 1280;
   canvas.height = 720;
   const document = {
@@ -278,8 +275,11 @@ function bootMain({ progress }) {
   // 与浏览器里 index.html 只加载 js/main.js（其余靠 ESM 图）得到的初始化顺序一致：
   // 依赖模块先声明，main.js 最后执行，从而真实重现“构造函数早于 main.js 赋值”这一时序。
   // 每个文件单独包一层 IIFE 会破坏跨文件引用，所以直接顺序拼接并保留原声明。
-  const sources = SCRIPT_ORDER.map((rel) => `// ---- ${rel} ----\n${normalizeSource(rel)}`);
-  sources.push(`// ---- js/main.js ----\n${normalizeSource("js/main.js")}`);
+  const declaredBefore = new Set();
+  const sources = SCRIPT_ORDER.map(
+    (rel) => `// ---- ${rel} ----\n${hoistSafeDeclarations(rel, declaredBefore)}`,
+  );
+  sources.push(`// ---- js/main.js ----\n${hoistSafeDeclarations("js/main.js", declaredBefore)}`);
   vm.runInContext(sources.join("\n;\n"), context, { filename: "bundle.js" });
 
   return { context, elements, localStorage };

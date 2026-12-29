@@ -560,6 +560,9 @@ export class Game {
     if (this.phase === "menu") return;
     if (this.input.wasPressed("KeyP") && (this.phase === "fight" || this.phase === "countdown")) {
       this.paused = !this.paused;
+      // 暂停切换时清掉未结算按键：恢复后不结算暂停前的攻击，
+      // 暂停前 J + 恢复后 K 也不误判为同时按下抓取
+      this.input.resetFight();
       this.ui.showPause(this.paused);
     }
     if (this.input.wasPressed("KeyR") && this.phase !== "menu") {

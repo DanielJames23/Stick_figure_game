@@ -123,7 +123,9 @@ button.primary {
 
 .stage-wrap {
   position: relative;
-  width: 100%;
+  /* 同时受宽度和视口高度约束：笔记本窗口里舞台+顶底栏一屏装得下 */
+  width: min(100%, calc((100vh - 150px) * 16 / 9));
+  margin-inline: auto;
   aspect-ratio: 16 / 9;
   background: #101820;
   border: 1px solid var(--line);

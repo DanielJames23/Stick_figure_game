@@ -53,6 +53,10 @@ function nearestWeapon(self, weapons) {
   let bestDist = Infinity;
   const feet = fighterFeet(self);
   for (const weapon of weapons) {
+    // 不追飞行中的投掷武器、拾取延迟中的、自己刚掉落的、空枪
+    if (weapon.thrown || weapon.pickupDelay > 0) continue;
+    if (weapon.ignoreFighterId === self.id) continue;
+    if (weapon.ammo === 0) continue;
     const dx = weapon.x - feet.x;
     const dy = weapon.y - feet.y;
     const dist = dx * dx + dy * dy;
@@ -164,6 +168,8 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
     targetY = wantWeapon.y;
     chasingWeapon = true;
   }
+  let chaseTarget = chasingWeapon ? wantWeapon : null;
+  let chaseDist = weaponDist;
   if (
     wantPickup &&
     pickupDist < profile.weaponRange &&
@@ -173,6 +179,30 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
     targetX = wantPickup.x;
     targetY = wantPickup.y;
     chasingWeapon = true;
+    chaseTarget = wantPickup;
+    chaseDist = pickupDist;
+  }
+
+  // 追逐超时与贴脸优先：追同一个目标超过 2.5 秒还没接近就放弃一轮（防隔裂谷僵持）；
+  // 敌人已贴脸时先打人，不追道具
+  if (chasingWeapon && self.aiBrain) {
+    const brain = self.aiBrain;
+    const chaseKey = chaseTarget ? `${chaseTarget.ammo === undefined ? "pickup" : "weapon"}:${chaseTarget.id}` : null;
+    if (brain.chaseKey !== chaseKey || chaseDist <= 60) {
+      brain.chaseKey = chaseKey;
+      brain.chaseSince = time;
+    }
+    const enemyClose = absDx < 64 && Math.abs(dy) < 50;
+    if (enemyClose || time < (brain.chaseCooldownUntil || 0) ||
+        (time - brain.chaseSince > 2.5 && chaseDist > 60)) {
+      if (!enemyClose) {
+        brain.chaseCooldownUntil = time + 2;
+        brain.chaseSince = time;
+      }
+      chasingWeapon = false;
+      targetX = enemyFeet.x;
+      targetY = enemyFeet.y;
+    }
   }
 
   const moveDir = targetX >= feet.x ? 1 : -1;
@@ -207,11 +237,12 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
   const goingDir = intent.left ? -1 : intent.right ? 1 : 0;
   const spikeLook = profile.dodge >= 0.9 ? 34 : 22;
   if (goingDir && spikeAhead(spikes, feet.x + goingDir * (spikeLook - 26), feet.y, goingDir)) {
-    // 躲尖刺带难度概率：低等级经常犹豫停在尖刺前，而不是和最高难度一样必跳
+    // 躲尖刺带难度概率：低等级经常犹豫停在尖刺前，而不是和最高难度一样必跳；
+    // 空中过尖刺不清水平方向，避免落点被拉回尖刺
     if (self.onGround && rolls.dodge < profile.dodge) {
       intent.jump = true;
       intent.jumpPressed = true;
-    } else {
+    } else if (self.onGround) {
       intent.left = false;
       intent.right = false;
     }
@@ -397,11 +428,14 @@ export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups
       intent.right = false;
     }
     if (goingDir && spikeAhead(arena.spikes || [], feet.x, feet.y, goingDir)) {
-      intent.left = false;
-      intent.right = false;
-      if (self.onGround) {
+      // 与 decideAi 同一概率门：非完整思考帧也不能无条件跳，
+      // 否则低等级躲尖刺概率被架空；跳跃保留水平方向，不是原地直跳
+      if (self.onGround && self.aiBrain.rolls.dodge < profile.dodge) {
         intent.jump = true;
         intent.jumpPressed = true;
+      } else if (self.onGround) {
+        intent.left = false;
+        intent.right = false;
       }
     }
   } else {
