@@ -24,6 +24,8 @@ export function createWeaponDrop(typeId, x, y) {
     grounded: false,
     ridingId: null,
     pickupDelay: 0.35,
+    // 刚被某人换下/扔下/打空掉落的武器，在该人离开其判定框之前不会被他自动捡回
+    ignoreFighterId: null,
   };
 }
 

@@ -55,6 +55,28 @@
               </button>
             </div>
 
+            <section id="campaignPanel" class="campaign-panel" aria-labelledby="campaignTitle"
+                     data-footprint-state="fresh" data-footprint-warning="none" data-cleared="0">
+              <div class="campaign-head">
+                <h3 id="campaignTitle" class="campaign-title">闯关足迹</h3>
+                <p id="campaignSummary" class="campaign-summary">尚未通过关卡 · 0/8</p>
+              </div>
+              <div class="campaign-actions">
+                <button type="button" id="campaignContinueBtn" class="primary campaign-continue"
+                        data-campaign-action="continue">开始闯关</button>
+                <button type="button" id="campaignClearBtn" class="campaign-clear"
+                        data-campaign-action="clear" hidden>清零足迹</button>
+              </div>
+              <p id="campaignNotice" class="campaign-notice hidden" role="status"
+                 aria-live="polite" aria-atomic="true" hidden></p>
+              <div class="campaign-stage-head">
+                <span id="campaignStagesLabel" class="campaign-stages-label">选择关卡</span>
+              </div>
+              <div id="campaignStages" class="campaign-stages" role="group" aria-labelledby="campaignStagesLabel">
+                <!-- 8 个按钮只由 js/main.js 生成并动态同步；index.html 不手写副本 -->
+              </div>
+            </section>
+
             <div class="menu-options">
               <div class="option-panel diff-block">
                 <div class="option-title">电脑难度</div>
@@ -237,9 +259,25 @@
         <section id="result" class="overlay panel hidden">
           <h2 id="resultTitle">回合结束</h2>
           <p id="resultText"></p>
+          <div id="campaignResultInfo" class="campaign-result hidden" aria-live="polite" aria-atomic="true" hidden>
+            <p id="campaignResultProgress"></p>
+            <p id="campaignResultNext"></p>
+            <p id="campaignResultWarning" class="campaign-warning hidden" hidden></p>
+          </div>
           <div class="mode-row">
             <button type="button" class="primary" id="againBtn">再来一回合</button>
             <button type="button" id="menuBtn">返回菜单</button>
+          </div>
+        </section>
+
+        <section id="campaignClearDialog" class="overlay panel hidden" role="alertdialog" aria-modal="true"
+                 aria-labelledby="campaignClearTitle" aria-describedby="campaignClearText" hidden>
+          <h2 id="campaignClearTitle">清零闯关足迹？</h2>
+          <p id="campaignClearText">确认后最高通过进度将归零，全部八关仍可自由选择；难度、外观、击退设置和其他数据不会改变。</p>
+          <p id="campaignClearError" class="campaign-error hidden" role="alert" hidden></p>
+          <div class="mode-row">
+            <button type="button" id="campaignClearCancelBtn">取消</button>
+            <button type="button" id="campaignClearConfirmBtn">确认清零</button>
           </div>
         </section>
       </main>

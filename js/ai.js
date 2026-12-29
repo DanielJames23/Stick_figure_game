@@ -176,8 +176,11 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
 
   const moveDir = targetX >= feet.x ? 1 : -1;
   const held = self.weapon ? weaponDef(self.weapon.typeId) : null;
-  const holdDistance = !held || held.kind === "melee"
-    ? profile.hold
+  // 空手/近战的保持距离不能超过攻击距离，否则低等级 AI 会停在打不到人的位置僵持
+  // （L1 hold=92，而空手攻击需 <42、球棒/剑需 <60/56）
+  const meleeReach = !held ? 42 : held.kind === "melee" ? held.range + 8 : null;
+  const holdDistance = meleeReach !== null
+    ? Math.min(profile.hold, Math.max(24, meleeReach - 8))
     : held.id === "sniper" || held.kind === "rocket" || held.kind === "throw"
       ? 190
       : held.id === "smg"
@@ -185,7 +188,9 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
         : 150;
   const cautious = rolls.aggression > profile.aggression;
   const shouldAdvance = chasingWeapon || absDx > holdDistance || Math.abs(dy) > 50;
-  const shouldRetreat = !chasingWeapon && cautious && absDx < holdDistance + 18 && self.onGround;
+  // 谨慎后退只适用于远程武器；空手/近战后退会永远进不了攻击距离
+  const shouldRetreat =
+    !chasingWeapon && cautious && meleeReach === null && absDx < holdDistance + 18 && self.onGround;
 
   if (shouldRetreat) {
     if (dir < 0) intent.right = true;
@@ -389,6 +394,12 @@ export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups
     }
   } else {
     self.aiBrain.nextMove = time + profile.moveDelay;
+    // 移动节拍算出的新方向必须写回 brain，否则下一帧起会被旧方向覆盖，
+    // 新方向只生效 1 帧，moveDelay 名存实亡
+    if (!fresh) {
+      self.aiBrain.intent.left = intent.left;
+      self.aiBrain.intent.right = intent.right;
+    }
   }
   const heldDef = self.weapon ? weaponDef(self.weapon.typeId) : null;
   const gun = Boolean(heldDef && heldDef.kind !== "melee");

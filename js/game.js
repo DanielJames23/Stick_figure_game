@@ -23,6 +23,7 @@ import {
   updateArenaMotion,
 } from "./arena.js";
 import { CAMPAIGN_STAGES } from "./campaign.js";
+import { createCampaignProgressStore } from "./campaign-progress.js";
 import { thinkAi } from "./ai.js";
 import {
   campaignAiLevel,
@@ -76,8 +77,10 @@ const MODE_INFO = {
   campaign: { label: "闯关模式", humans: 1, ais: 1 },
 };
 
+const MODE_ORDER = ["campaign", "solo1", "solo2", "solo3", "duo"];
+
 export class Game {
-  constructor(canvas, input, sfx, ui) {
+  constructor(canvas, input, sfx, ui, progressStore = createCampaignProgressStore()) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.input = input;
@@ -115,6 +118,10 @@ export class Game {
     this.lookP2 = loadLook("p2");
     this.settingsOpen = false;
     this.mutation = createMutationState();
+    this.progress = progressStore || createCampaignProgressStore();
+    // 进入普通模式对局后，菜单足迹区不再算“当前显示”，直到返回菜单。
+    this.footprintIdle = true;
+    this.syncFootprint();
   }
 
   setLook(slot, id) {
@@ -152,6 +159,7 @@ export class Game {
   }
 
   startMode(mode) {
+    if (!MODE_ORDER.includes(mode)) return false;
     this.mode = mode;
     this.round = 1;
     this.scores = {};
@@ -160,6 +168,167 @@ export class Game {
     this.forcedArenaId = null;
     this.keepArena = false;
     this.beginRound();
+    return true;
+  }
+
+  // 从菜单按最高里程碑继续：只决定进入哪一关，本身从不写足迹。
+  startFromFootprint() {
+    const entry = this.footprintEntry();
+    return this.startCampaignStage(entry.stageIndex);
+  }
+
+  // 从选关进入指定关卡（原始索引 0..7）；只定位，不写足迹。
+  startCampaignStage(index) {
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= CAMPAIGN_STAGES.length) {
+      return false;
+    }
+    this.mode = "campaign";
+    this.round = 1;
+    this.scores = {};
+    this.matchOver = false;
+    this.campaignStage = index;
+    this.forcedArenaId = null;
+    this.keepArena = false;
+    this.beginRound();
+    return true;
+  }
+
+  footprintSnapshot() {
+    const snapshot = this.progress.snapshot();
+    const state = this.footprintState(snapshot);
+    const stageStates = this.footprintStageStates(snapshot, state);
+    return {
+      ...snapshot,
+      state,
+      stageIndex: this.footprintEntry(snapshot, state).stageIndex,
+      stageStates,
+      stageButtonLabels: CAMPAIGN_STAGES.map((stage, index) =>
+        this.footprintStageLabel(index, stageStates[index], stage.name),
+      ),
+    };
+  }
+
+  footprintState(snapshot, mode = this.mode) {
+    // 普通模式对局中菜单足迹区整体隐藏，显示状态无关紧要。
+    if (mode !== "campaign" && !this.footprintIdle) return "hidden";
+    if (!snapshot.readable) return "unavailable";
+    if (snapshot.warning === "write-failed") return "unsaved";
+    if (snapshot.warning === "corrupt") return "fresh";
+    if (snapshot.cleared >= CAMPAIGN_STAGES.length) return "complete";
+    if (snapshot.cleared > 0) return "active";
+    return "fresh";
+  }
+
+  footprintEntry(snapshot = this.progress.snapshot(), state = this.footprintState(snapshot)) {
+    const total = CAMPAIGN_STAGES.length;
+    const cleared = snapshot.cleared;
+    if (state === "complete") {
+      return { stageIndex: 0, label: "重玩第1关" };
+    }
+    // 可用足迹（正常或仅会话）都从“下一个未通过关”继续；没有可读足迹只能从头开始。
+    const stageIndex = Math.max(0, Math.min(total - 1, cleared));
+    return { stageIndex, label: cleared > 0 ? "继续闯关" : "开始闯关" };
+  }
+
+  footprintStageStates(snapshot, state = this.footprintState(snapshot)) {
+    const total = CAMPAIGN_STAGES.length;
+    if (state === "unavailable") return CAMPAIGN_STAGES.map(() => "unknown");
+    const cleared = snapshot.cleared;
+    return CAMPAIGN_STAGES.map((stage, index) => {
+      if (index < cleared) return "passed";
+      if (cleared < total && index === cleared) return "next";
+      return "open";
+    });
+  }
+
+  footprintStageLabel(index, stageState, name = CAMPAIGN_STAGES[index].name) {
+    const stageNo = index + 1;
+    if (stageState === "passed") return `重玩第 ${stageNo} 关「${name}」，已通过`;
+    if (stageState === "next") return `继续第 ${stageNo} 关「${name}」`;
+    if (stageState === "open") return `提前挑战第 ${stageNo} 关「${name}」`;
+    return `选择第 ${stageNo} 关「${name}」`;
+  }
+
+  // 报告当前足迹视图给界面；UI 未实现这些钩子时静默跳过。
+  syncFootprint() {
+    if (!this.ui) return;
+    if (typeof this.ui.showFootprint === "function") this.ui.showFootprint(this.footprintSnapshot());
+    if (
+      this.mode === "campaign" &&
+      this.result &&
+      typeof this.ui.showFootprintResult === "function"
+    ) {
+      this.ui.showFootprintResult(this.footprintResultInfo());
+    }
+  }
+
+  clearFootprint() {
+    const result = this.progress.clear();
+    this.syncFootprint();
+    return result;
+  }
+
+  // 真实结算后的足迹提示：普通模式或菜单一律清空隐藏。
+  footprintResultInfo() {
+    const hidden = { show: false, progress: "", next: "", warning: "" };
+    if (this.mode !== "campaign" || !this.result || this.result.kind === "round") return hidden;
+    const total = CAMPAIGN_STAGES.length;
+    const stageIndex = Math.max(0, Math.min(total - 1, this.campaignStage));
+    const snapshot = this.progress.snapshot();
+    const won = this.result.kind === "won" && this.result.stageIndex === stageIndex;
+    const finalStage = won && stageIndex >= total - 1;
+    // 下一步与 againBtn 本次实际动作一致：胜利前进一关，终关重玩第 1 关，失败留在本关。
+    const nextIndex = won ? (stageIndex >= total - 1 ? 0 : stageIndex + 1) : stageIndex;
+    return {
+      ...hidden,
+      show: true,
+      progress: this.footprintProgressText(won, snapshot),
+      next: finalStage
+        ? `下一步：重玩第 ${nextIndex + 1} 关「${CAMPAIGN_STAGES[nextIndex].name}」`
+        : won
+          ? `下一步：进入第 ${nextIndex + 1} 关「${CAMPAIGN_STAGES[nextIndex].name}」`
+          : `下一步：重试第 ${stageIndex + 1} 关「${CAMPAIGN_STAGES[stageIndex].name}」`,
+      warning: this.footprintWarningText(snapshot, true),
+    };
+  }
+
+  footprintProgressText(session, snapshot) {
+    const cleared = snapshot.cleared;
+    if (snapshot.readable && snapshot.warning === "none") {
+      if (session) return `足迹已保存：${this.footprintSummaryText(cleared)}`;
+      // 未通关（含刚失败/平局的 0/8）也走同一句「足迹未变」，不能落成“无可保存进度”。
+      return `足迹未变：${this.footprintSummaryText(cleared)}`;
+    }
+    if (cleared > 0) return `本次进度：${this.footprintSessionText(cleared)}`;
+    if (snapshot.readable && snapshot.warning === "corrupt") return "足迹未变：尚未通过关卡 · 0/8";
+    return "本次进度：无可保存进度";
+  }
+
+  footprintSummaryText(cleared) {
+    if (cleared >= CAMPAIGN_STAGES.length) return `八关已通关 · ${cleared}/${CAMPAIGN_STAGES.length}`;
+    // 0/8 没有“最高通过第 0 关”这种说法。
+    if (cleared <= 0) return `尚未通过关卡 · 0/${CAMPAIGN_STAGES.length}`;
+    return `最高通过第 ${cleared} 关 · ${cleared}/${CAMPAIGN_STAGES.length}`;
+  }
+
+  footprintSessionText(cleared) {
+    if (cleared >= CAMPAIGN_STAGES.length) return `八关全通过 · ${cleared}/${CAMPAIGN_STAGES.length}（未保存）`;
+    return `最高通过第 ${cleared} 关 · ${cleared}/${CAMPAIGN_STAGES.length}（未保存）`;
+  }
+
+  footprintWarningText(snapshot, inResult) {
+    if (snapshot.warning === "corrupt") {
+      return "足迹记录异常，已按未通关显示；通过任意一关后将重新保存。";
+    }
+    if (snapshot.warning === "write-failed") {
+      return "进度未能保存：仅本次打开页面有效，刷新后可能丢失。";
+    }
+    if (!snapshot.readable) {
+      return inResult
+        ? "足迹暂不可用：无法读取或保存本机进度，本次进度刷新后可能丢失。"
+        : "足迹暂不可用：无法读取或保存本机进度，仍可自由选择关卡。";
+    }
+    return "";
   }
 
   chooseArena() {
@@ -265,6 +434,8 @@ export class Game {
     this.ui.setHelp(this.mode);
     this.spawnWeapon();
     resetMutations(this);
+    this.footprintIdle = false;
+    this.syncFootprint();
     this.canvas.focus();
   }
 
@@ -297,6 +468,7 @@ export class Game {
     drop.pickupDelay = 0.5;
     drop.thrown = Boolean(partial.thrown);
     drop.ownerId = partial.ownerId ?? null;
+    drop.ignoreFighterId = partial.ignoreFighterId ?? null;
     drop.throwDir = Math.sign(drop.vx) || 1;
     this.weapons.push(drop);
   }
@@ -380,9 +552,15 @@ export class Game {
     this.paused = false;
     this.finishSlow = false;
     this.slowmoLeft = 0;
+    this.result = null;
+    this.footprintIdle = true;
     this.ui.showMenu(true);
     this.ui.showPause(false);
     this.ui.showResult(false);
+    if (typeof this.ui.showFootprintResult === "function") {
+      this.ui.showFootprintResult(this.footprintResultInfo());
+    }
+    this.syncFootprint();
     this.ui.closeKnockSettings();
     this.ui.setMeta("准备开战");
     this.ui.setHelp("menu");
@@ -490,10 +668,21 @@ export class Game {
     );
 
     for (const fighter of this.fighters) {
-      if (!fighter.alive || fighter.dropLock > 0 || fighter.grabbedById) continue;
+      if (!fighter.alive || fighter.grabbedById) continue;
       const box = { x: fighter.x - 6, y: fighter.y, w: fighter.w + 12, h: fighter.h + 6 };
+      // 刚换下/扔下/打空的武器：掉落者离开其判定框后才解除忽略，
+      // 否则站在原地会在拾取延迟结束后自动换回去，形成乒乓
+      for (const w of this.weapons) {
+        if (w.ignoreFighterId === fighter.id && !rectsOverlap(box, { x: w.x - 14, y: w.y - 10, w: 28, h: 22 })) {
+          w.ignoreFighterId = null;
+        }
+      }
+      if (fighter.dropLock > 0) continue;
       const found = this.weapons.find(
-        (w) => w.pickupDelay <= 0 && rectsOverlap(box, { x: w.x - 14, y: w.y - 10, w: 28, h: 22 }),
+        (w) =>
+          w.pickupDelay <= 0 &&
+          w.ignoreFighterId !== fighter.id &&
+          rectsOverlap(box, { x: w.x - 14, y: w.y - 10, w: 28, h: 22 }),
       );
       if (found) {
         if (fighter.weapon) {
@@ -707,12 +896,12 @@ export class Game {
           break;
         }
 
-        if (ignoreWorld) continue;
-
+        // armed 保险期只跳过平台碰撞（防刚发射就撞墙），敌人判定照常，
+        // 否则贴脸发射的火箭/手雷会整个穿过相邻敌人；保险期内只排除发射者本人
         let hit = false;
         for (const fighter of this.fighters) {
           if (!fighter.alive) continue;
-          if (fighter.id === shot.ownerId && !explosive) continue;
+          if (fighter.id === shot.ownerId && (!explosive || shot.armed > 0)) continue;
           if (
             shot.x >= fighter.x &&
             shot.x <= fighter.x + fighter.w &&
@@ -785,7 +974,7 @@ export class Game {
   }
 
   showEnd(title, text, againLabel) {
-    this.result = { title, text, againLabel };
+    this.result = { title, text, againLabel, kind: "round", stageIndex: this.campaignStage };
     this.phase = "result";
     this.ui.showResult(true, title, text, againLabel);
     this.ui.setMeta(`${this.modeInfo().label} · ${title}`);
@@ -807,10 +996,14 @@ export class Game {
     if (this.mode === "campaign") {
       const stageNo = this.campaignStage + 1;
       const total = CAMPAIGN_STAGES.length;
+      // 唯一写足迹的时机：真实闯关结算里玩家取胜。失败、同归于尽、普通模式都不写。
+      if (humanWon) this.progress.recordClear(this.campaignStage);
       if (humanWon && this.campaignStage >= total - 1) {
         this.showEnd("闯关完成", `你通过了全部 ${total} 关。`, "再闯一次");
+        this.result.kind = "won";
         this.sfx.win();
         this.phase = "complete";
+        this.syncFootprint();
         return;
       }
       if (humanWon) {
@@ -819,7 +1012,9 @@ export class Game {
           `第 ${stageNo}/${total} 关「${this.currentStage().name}」完成。`,
           "下一关",
         );
+        this.result.kind = "won";
         this.sfx.win();
+        this.syncFootprint();
         return;
       }
       this.showEnd(
@@ -827,6 +1022,8 @@ export class Game {
         winner ? `${winner.name} 赢下了这一关。可以重试本关。` : "同归于尽。可以重试本关。",
         "重试本关",
       );
+      this.result.kind = "lost";
+      this.syncFootprint();
       return;
     }
 

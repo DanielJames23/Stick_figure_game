@@ -26,6 +26,8 @@ import { blastKnockOf, knockbackOf } from "./knockback.js";
 import { createProjectile, weaponDef } from "./weapons.js";
 
 let nextFighterId = 1;
+// volley 编号必须全局唯一：各角色各自计数会让不同射手的第一枪编号相同而被误判为同一轮弹丸
+let nextVolleySeq = 1;
 
 export function resetFighterIds() {
   nextFighterId = 1;
@@ -364,8 +366,10 @@ function hitFighter(target, attacker, damage, knockX, knockY, stun, fighters, vo
   if (!target.alive) return false;
   if (target.invuln > 0) {
     if (volley && target.hitVolley === volley) {
-      target.vx += knockX * 0.42;
-      target.vy += knockY * 0.22;
+      // 同一轮后续弹丸的追加击退同样受满甲减震影响
+      const scale = knockScale(target);
+      target.vx += knockX * 0.42 * scale;
+      target.vy += knockY * 0.22 * scale;
       return false;
     }
     return false;
@@ -533,7 +537,7 @@ export function tryUseWeapon(fighter, fighters, projectiles) {
   fighter.attackCd = def.cooldown;
   fighter.weapon.ammo -= 1;
   fighter.punchAnim = 0.12;
-  const volley = (fighter.volleySeq = (fighter.volleySeq || 0) + 1);
+  const volley = nextVolleySeq++;
   const aim = fighter.aim || 0;
   const muzzleX = fighter.x + fighter.w / 2 + fighter.facing * 22;
   const muzzleY = fighter.y + (aim < 0 ? 8 : aim > 0 ? 36 : 22);
@@ -614,6 +618,8 @@ export function dropWeapon(fighter, tossed = true) {
     // 只有主动扔出（按住下再按踢击）的武器才算“扔出的武器”，可以在落地前砸人
     thrown: Boolean(tossed),
     ownerId: fighter.id,
+    // 掉落者站在原地时不自动捡回这把武器（防换武器乒乓/空枪捡回），离开判定框后解除
+    ignoreFighterId: fighter.id,
   };
   fighter.weapon = null;
   fighter.dropLock = 0.45;

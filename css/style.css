@@ -361,6 +361,400 @@ button.look-on {
   color: #f4fffb;
 }
 
+/* ---------- 闯关足迹（菜单内次级面板） ---------- */
+
+.campaign-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head actions"
+    "notice notice"
+    "label label"
+    "stages stages";
+  align-items: center;
+  gap: 7px 14px;
+  padding: 9px 13px 10px;
+  border: 1px solid rgba(126, 224, 200, 0.19);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(20, 34, 44, 0.62), rgba(13, 22, 30, 0.66));
+}
+
+.campaign-head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 11px;
+  min-width: 0;
+}
+
+.campaign-title {
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.campaign-summary {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+/* 摘要被下一条状态类覆盖时，旧的“未保存/异常”颜色不能留在后代文字上 */
+.campaign-summary span {
+  color: inherit;
+}
+
+.campaign-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+#campaignContinueBtn {
+  padding: 7px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+#campaignContinueBtn[hidden],
+#campaignClearBtn[hidden] {
+  display: none;
+}
+
+#campaignClearBtn {
+  padding: 6px 11px;
+  font-size: 12px;
+  border-radius: 9px;
+  border-color: rgba(255, 107, 87, 0.3);
+  background: rgba(30, 24, 26, 0.7);
+  color: rgba(255, 190, 180, 0.92);
+}
+
+#campaignClearBtn:hover {
+  border-color: rgba(255, 107, 87, 0.62);
+  color: #ffe4de;
+}
+
+#campaignClearBtn:focus-visible {
+  outline-color: var(--accent-2);
+}
+
+.campaign-notice {
+  grid-area: notice;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #ffd9a1;
+  border: 1px solid rgba(240, 179, 90, 0.36);
+  border-left-width: 3px;
+  border-radius: 9px;
+  background: rgba(240, 179, 90, 0.09);
+}
+
+.campaign-stage-head {
+  grid-area: label;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.campaign-stages-label {
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.campaign-stages {
+  grid-area: stages;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 八关尚未由 JS 生成时不留空行；生成后由 JS 填充自然撑开 */
+.campaign-stages:empty {
+  display: none;
+}
+
+button.campaign-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 5px 7px 5px 5px;
+  text-align: left;
+  border-radius: 9px;
+  /* 状态条（::before）与 ✓/→ 标记叠加，状态不只靠颜色 */
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(126, 224, 200, 0.16);
+  background: rgba(18, 30, 39, 0.92);
+  color: var(--ink);
+}
+
+button.campaign-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: rgba(126, 224, 200, 0.16);
+}
+
+button.campaign-stage:hover {
+  border-color: rgba(126, 224, 200, 0.5);
+  background: rgba(26, 44, 56, 0.96);
+}
+
+button.campaign-stage:hover::before {
+  background: rgba(126, 224, 200, 0.55);
+}
+
+.campaign-stage-index {
+  font-size: 10.5px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+/* 第一行只放“第 N 关”，右侧紧邻 ✓/→：避免矮按钮里第 N 关与关名粘连 */
+.campaign-stage-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.campaign-stage-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.24;
+  /* 关名整条显示或换行，不做省略号截断 */
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.campaign-stage-mark {
+  flex: none;
+  font-size: 10.5px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--accent-2);
+}
+
+/* 结构未拆分时（第 N 关 / 关名 / 标记三行）：矮按钮里把标记顶到第一行右侧，避免与关名抢行 */
+button.campaign-stage:not(:has(.campaign-stage-head)) {
+  flex-wrap: wrap;
+  align-content: center;
+}
+
+button.campaign-stage:not(:has(.campaign-stage-head)) .campaign-stage-index {
+  order: 0;
+  white-space: nowrap;
+}
+
+button.campaign-stage:not(:has(.campaign-stage-head)) .campaign-stage-name {
+  order: 2;
+  flex: 1 1 100%;
+  margin-top: 1px;
+}
+
+button.campaign-stage:not(:has(.campaign-stage-head)) .campaign-stage-mark {
+  order: 1;
+  margin-left: auto;
+}
+
+.campaign-stage-mark:empty {
+  display: none;
+}
+
+/* 已通过：✓ + 实底细边，形状与文字都能区分 */
+button.campaign-stage.is-passed {
+  border-color: rgba(126, 224, 200, 0.42);
+  background: rgba(26, 62, 58, 0.72);
+}
+
+button.campaign-stage.is-passed::before {
+  background: rgba(126, 224, 200, 0.9);
+}
+
+button.campaign-stage.is-passed .campaign-stage-index {
+  color: rgba(126, 224, 200, 0.86);
+}
+
+button.campaign-stage.is-passed .campaign-stage-mark {
+  color: rgba(148, 240, 214, 0.95);
+}
+
+/* 下一关：→ + 暖色描边，不改变按钮尺寸 */
+button.campaign-stage.is-next {
+  border-color: rgba(240, 179, 90, 0.72);
+  background: rgba(46, 44, 30, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(240, 179, 90, 0.22);
+}
+
+button.campaign-stage.is-next::before {
+  width: 4px;
+  background: var(--accent-2);
+}
+
+button.campaign-stage.is-next .campaign-stage-name {
+  color: #ffe6bb;
+}
+
+button.campaign-stage.is-next .campaign-stage-mark {
+  color: var(--accent-2);
+}
+
+/* 未知（足迹不可用）：降低装饰权重，但仍保持可读与可点击 */
+button.campaign-stage.is-unknown {
+  border-color: rgba(155, 176, 184, 0.3);
+  background: rgba(20, 30, 38, 0.8);
+}
+
+button.campaign-stage.is-unknown::before {
+  background: rgba(155, 176, 184, 0.42);
+}
+
+button.campaign-stage.is-unknown .campaign-stage-index {
+  color: rgba(155, 176, 184, 0.78);
+}
+
+.campaign-panel[data-footprint-warning="corrupt"] .campaign-summary,
+.campaign-panel[data-footprint-warning="write-failed"] .campaign-summary,
+.campaign-panel[data-footprint-warning="read-unavailable"] .campaign-summary {
+  color: #ffd9a1;
+}
+
+.campaign-panel[data-footprint-state="unavailable"] .campaign-title {
+  color: var(--muted);
+}
+
+/* ---------- 闯关足迹：结算块 ---------- */
+
+.campaign-result {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  max-width: 640px;
+  flex: 0 0 auto;
+  margin: -8px auto 16px;
+  padding: 9px 14px 10px;
+  text-align: center;
+  border: 1px solid rgba(126, 224, 200, 0.24);
+  border-radius: 12px;
+  background: rgba(16, 26, 36, 0.72);
+}
+
+.campaign-result p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+#campaignResultProgress {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+#campaignResultNext {
+  color: var(--muted);
+}
+
+.campaign-result .campaign-warning,
+.campaign-error {
+  color: #ffd9a1;
+  font-weight: 400;
+}
+
+.campaign-result .campaign-warning {
+  font-size: 12.5px;
+}
+
+/* ---------- 清零确认框 ---------- */
+
+#campaignClearDialog {
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 22px 26px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(8, 14, 20, 0.9), rgba(8, 14, 20, 0.96));
+}
+
+#campaignClearDialog h2 {
+  margin-bottom: 10px;
+  font-size: 23px;
+}
+
+#campaignClearText {
+  max-width: 560px;
+  margin: 0 auto 14px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+#campaignClearError {
+  max-width: 560px;
+  margin: 0 auto 12px;
+  padding: 7px 11px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+  color: #ffd9a1;
+  border: 1px solid rgba(240, 179, 90, 0.4);
+  border-left-width: 3px;
+  border-radius: 9px;
+  background: rgba(240, 179, 90, 0.1);
+}
+
+#campaignClearDialog .mode-row {
+  justify-content: center;
+  margin-bottom: 0;
+}
+
+#campaignClearConfirmBtn {
+  border-color: rgba(255, 107, 87, 0.5);
+  background: #3a2320;
+  color: #ffd9d2;
+}
+
+#campaignClearConfirmBtn:hover {
+  border-color: rgba(255, 107, 87, 0.8);
+}
+
+.campaign-result[hidden],
+#campaignClearDialog[hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .campaign-panel,
+  button.campaign-stage {
+    transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+  }
+}
+
 /* ---------- 操作说明页 ---------- */
 
 #howTo {
@@ -733,6 +1127,32 @@ kbd {
   .menu-options {
     grid-template-columns: 1fr;
   }
+
+  /* 八关改两行，窄桌面里按钮仍够高够宽 */
+  .campaign-stages {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  button.campaign-stage {
+    min-height: 42px;
+    padding: 5px 7px 5px 9px;
+  }
+}
+
+/* 820–1100px 的横向空间已不够放 8 关一行：提前两行，避免关名被挤成竖排 */
+@media (max-width: 1100px) and (min-width: 641px) {
+  .campaign-stages {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* 821–1050px 沿用 ≤820px 的断点，让菜单内部自己滚动：这一档已装不下整页 */
+@media (max-width: 1050px) and (min-width: 821px) {
+  #menu {
+    justify-content: flex-start;
+    overflow: auto;
+  }
 }
 
 @media (max-width: 820px) {
@@ -782,5 +1202,90 @@ kbd {
 
   .overlay {
     padding: 12px;
+  }
+
+  #menu {
+    padding: 12px 12px 14px;
+  }
+
+  .menu-title {
+    font-size: 18px;
+  }
+
+  /* 足迹区在窄屏变成“摘要 + 整行按钮 + 两行关卡”，不挤压模式卡 */
+  .campaign-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "actions"
+      "notice"
+      "label"
+      "stages";
+    gap: 6px;
+    padding: 9px 11px 11px;
+  }
+
+  .campaign-actions {
+    justify-content: flex-start;
+  }
+
+  #campaignContinueBtn {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+
+  #campaignClearBtn {
+    flex: none;
+  }
+
+  .campaign-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  button.campaign-stage {
+    min-height: 44px;
+  }
+
+  .campaign-stage-name {
+    font-size: 13.5px;
+  }
+
+  /* 结算块与确认框在窄屏留出安全边距，错误/正文可换行 */
+  .campaign-result {
+    max-width: 100%;
+    margin-bottom: 12px;
+    padding: 8px 10px 9px;
+  }
+
+  /* 窄屏足迹区让出高度，避免把难度/外观区推出可视区 */
+  .campaign-panel {
+    gap: 5px;
+    padding: 7px 9px 8px;
+  }
+
+  .campaign-summary {
+    font-size: 11px;
+  }
+
+  #campaignClearDialog {
+    padding: 16px 14px;
+  }
+
+  #campaignClearDialog h2 {
+    font-size: 19px;
+  }
+
+  #campaignClearText {
+    font-size: 13px;
+  }
+}
+
+/* 结果面板在矮画面里允许滚动，保证新增足迹块不把原按钮挤出可达区域 */
+@media (max-height: 620px) {
+  #result {
+    justify-content: flex-start;
+    overflow-y: auto;
+    padding-top: 14px;
+    padding-bottom: 16px;
   }
 }
