@@ -134,7 +134,7 @@ function withFreshMove(brain, fresh) {
   };
 }
 
-function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
+function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups, env = {}) {
   const profile = profileFor(level);
   const platforms = arena.platforms;
   const spikes = arena.spikes || [];
@@ -205,6 +205,35 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
     }
   }
 
+  // 突变感知（与躲尖刺同一 dodge 概率门，低等级反应慢）：
+  // 站在闪烁待塌平台上立刻往最近边缘撤；岩浆上涨时往高处平台走
+  const mutation = env.mutation || null;
+  let hazardFleeDir = 0;
+  let hazardPlatform = null;
+  if (mutation && rolls.dodge < profile.dodge) {
+    if (mutation.type === "collapse" && mutation.collapsePhase === "blink" && mutation.collapseId) {
+      hazardPlatform = platforms.find((p) => p.id === mutation.collapseId) || null;
+      if (hazardPlatform && self.ridingId === hazardPlatform.id) {
+        hazardFleeDir = feet.x < hazardPlatform.x + hazardPlatform.w / 2 ? -1 : 1;
+        targetX = feet.x + hazardFleeDir * 240;
+        targetY = feet.y;
+        chasingWeapon = false;
+      } else {
+        hazardPlatform = null;
+      }
+    } else if (mutation.type === "lava" && mutation.started && feet.y > 500) {
+      const higher = platforms
+        .filter((p) => p.y < feet.y - 70)
+        .sort((a, b) => Math.abs(a.x + a.w / 2 - feet.x) - Math.abs(b.x + b.w / 2 - feet.x))[0];
+      if (higher) {
+        targetX = higher.x + higher.w / 2;
+        targetY = higher.y;
+        chasingWeapon = false;
+        hazardFleeDir = targetX >= feet.x ? 1 : -1;
+      }
+    }
+  }
+
   const moveDir = targetX >= feet.x ? 1 : -1;
   const held = self.weapon ? weaponDef(self.weapon.typeId) : null;
   // 空手/近战的保持距离不能超过攻击距离，否则低等级 AI 会停在打不到人的位置僵持
@@ -234,6 +263,19 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
     else intent.left = true;
   }
 
+  if (hazardFleeDir) {
+    intent.left = hazardFleeDir < 0;
+    intent.right = hazardFleeDir > 0;
+    // 撤到待塌平台边缘时跳出去，而不是走下去
+    if (hazardPlatform && self.onGround) {
+      const edgeDist = hazardFleeDir < 0 ? feet.x - hazardPlatform.x : hazardPlatform.x + hazardPlatform.w - feet.x;
+      if (edgeDist < 40) {
+        intent.jump = true;
+        intent.jumpPressed = true;
+      }
+    }
+  }
+
   const goingDir = intent.left ? -1 : intent.right ? 1 : 0;
   const spikeLook = profile.dodge >= 0.9 ? 34 : 22;
   if (goingDir && spikeAhead(spikes, feet.x + goingDir * (spikeLook - 26), feet.y, goingDir)) {
@@ -248,7 +290,8 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
     }
   }
 
-  if (edgeDanger(self, platforms, goingDir)) {
+  // 撤离待塌平台时不被边缘安全逻辑拦住
+  if (!hazardFleeDir && edgeDanger(self, platforms, goingDir)) {
     const landing = landingAhead(platforms, feet.x, feet.y, goingDir);
     if (landing && self.onGround) {
       intent.jump = true;
@@ -401,7 +444,31 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
   return intent;
 }
 
-export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups = []) {
+// 预判来袭投射物：0.5 秒内将命中身体范围的敌方弹丸/火箭/手雷
+function projectileThreat(self, projectiles) {
+  const cx = self.x + self.w / 2;
+  const cy = self.y + self.h / 2;
+  let best = null;
+  let bestT = Infinity;
+  for (const shot of projectiles || []) {
+    if (shot.ownerId === self.id) continue;
+    if (!shot.vx) continue;
+    const relX = cx - shot.x;
+    if (relX * shot.vx <= 0) continue;
+    const t = relX / shot.vx;
+    if (t < 0.04 || t > 0.5) continue;
+    const predY = shot.y + (shot.vy || 0) * t + 0.5 * (shot.gravity || 0) * t * t;
+    const explosive = shot.kind === "rocket" || shot.kind === "grenade";
+    if (Math.abs(predY - cy) > (explosive ? 72 : 50)) continue;
+    if (t < bestT) {
+      bestT = t;
+      best = shot;
+    }
+  }
+  return best;
+}
+
+export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups = [], env = {}) {
   const profile = profileFor(level);
   if (!self.aiBrain) self.aiBrain = { nextThink: 0, nextMove: 0, nextShot: 0, intent: emptyIntent(), rolls: null };
   const fresh = time >= self.aiBrain.nextThink || !self.aiBrain.rolls;
@@ -417,7 +484,7 @@ export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups
       aimSide: Math.random(),
     };
   }
-  const intent = decideAi(self, fighters, weapons, arena, time, level, self.aiBrain.rolls, pickups);
+  const intent = decideAi(self, fighters, weapons, arena, time, level, self.aiBrain.rolls, pickups, env);
   if (!freshMove) {
     intent.left = self.aiBrain.intent.left;
     intent.right = self.aiBrain.intent.right;
@@ -450,6 +517,7 @@ export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups
   const heldDef = self.weapon ? weaponDef(self.weapon.typeId) : null;
   const gun = Boolean(heldDef && heldDef.kind !== "melee");
   const shotGap = heldDef ? Math.max(profile.gunInterval, heldDef.cooldown) : profile.gunInterval;
+  let result;
   if (!fresh) {
     const held = withFreshMove(self.aiBrain, intent);
     if (gun && intent.attack && time >= self.aiBrain.nextShot) {
@@ -462,15 +530,42 @@ export function thinkAi(self, fighters, weapons, arena, time, level = 1, pickups
       held.jump = true;
       held.jumpPressed = true;
     }
-    return held;
+    result = held;
+  } else {
+    if (gun && intent.attack) {
+      if (time < self.aiBrain.nextShot) intent.attack = false;
+      else self.aiBrain.nextShot = time + shotGap;
+    }
+    self.aiBrain.intent = intent;
+    self.aiBrain.nextThink = time + profile.delay;
+    result = intent;
   }
-  if (gun && intent.attack) {
-    if (time < self.aiBrain.nextShot) intent.attack = false;
-    else self.aiBrain.nextShot = time + shotGap;
+
+  // 躲投射物与逆风修正不受思考节拍丢弃（与躲尖刺同一 dodge 概率门分难度）
+  if (self.alive && !self.grabbedById && self.stun <= 0 && self.aiBrain.rolls.dodge < profile.dodge) {
+    const threat = projectileThreat(self, env.projectiles);
+    if (threat) {
+      if (self.onGround) {
+        result.jump = true;
+        result.jumpPressed = true;
+      }
+      // 爆炸物额外横向远离弹道；普通子弹靠跳跃躲
+      if (threat.kind === "rocket" || threat.kind === "grenade") {
+        const away = threat.vx > 0 ? 1 : -1;
+        result.left = away < 0;
+        result.right = away > 0;
+      }
+    } else if (
+      env.mutation && env.mutation.type === "wind" && env.mutation.windLeft > 0 && !self.onGround
+    ) {
+      const feet = fighterFeet(self);
+      if (!groundBelow(arena.platforms, feet.x, feet.y, 90)) {
+        result.left = env.mutation.windDir > 0;
+        result.right = env.mutation.windDir < 0;
+      }
+    }
   }
-  self.aiBrain.intent = intent;
-  self.aiBrain.nextThink = time + profile.delay;
-  return intent;
+  return result;
 }
 
 export function aiProfile(level) {

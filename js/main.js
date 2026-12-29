@@ -104,14 +104,12 @@ const ui = {
     if (title) resultTitle.textContent = title;
     if (text) resultText.textContent = text;
     if (againLabel) againBtn.textContent = againLabel;
-    // 普通对战（solo/duo）不显示闯关足迹：无论显示还是隐藏结算框都清空，避免残留上一次闯关文案。
+    // 普通对战（solo）不显示闯关足迹：无论显示还是隐藏结算框都清空，避免残留上一次闯关文案。
     if (!show || !game || game.mode !== "campaign") showFootprintResult(null);
   },
   // 顶部不再显示状态文字；保留空方法让游戏的状态切换代码保持原样。
   setMeta() {},
-  setHelp(mode) {
-    helpbar.classList.toggle("duo", mode === "duo");
-  },
+  setHelp() {},
   showFootprint: (info) => showFootprint(info),
   showFootprintResult: (info) => showFootprintResult(info),
 };
@@ -234,7 +232,7 @@ function showFootprintResult(info) {
 
 function focusableMenuControls() {
   const targets = [campaignContinueBtn, campaignClearBtn];
-  for (const mode of ["campaign", "solo1", "solo2", "solo3", "duo"]) {
+  for (const mode of ["campaign", "solo1", "solo2", "solo3"]) {
     targets.push(menu.querySelector(`[data-mode="${mode}"]`));
   }
   return targets.filter((el) => el && typeof el.focus === "function");
@@ -340,10 +338,10 @@ activeGame = instance;
 game.syncFootprint();
 
 function paintPreviewArt() {
-  const looks = { p1: loadLook("p1"), p2: loadLook("p2") };
+  const looks = { p1: loadLook("p1") };
   document.querySelectorAll("canvas[data-art]").forEach((el) => {
     const art = el.dataset.art;
-    if (art === "campaign" || art === "solo1" || art === "solo2" || art === "solo3" || art === "duo") {
+    if (art === "campaign" || art === "solo1" || art === "solo2" || art === "solo3") {
       paintModeArt(el, art, looks);
     } else if (art === "legend-armor") {
       paintLegendArt(el, "armor");
@@ -370,11 +368,8 @@ function syncDifficultyButtons() {
 }
 
 function syncLookButtons() {
-  const p1 = loadLook("p1");
-  const p2 = loadLook("p2");
+  const chosen = loadLook("p1");
   document.querySelectorAll("[data-look]").forEach((button) => {
-    const slot = button.getAttribute("data-look-slot");
-    const chosen = slot === "p2" ? p2 : p1;
     const on = button.getAttribute("data-look") === chosen;
     button.classList.toggle("look-on", on);
     button.setAttribute("aria-pressed", String(on));
@@ -413,7 +408,6 @@ document.querySelectorAll("[data-mode]").forEach((button) => {
 syncDifficultyButtons();
 syncLookButtons();
 game.setLook("p1", loadLook("p1"));
-game.setLook("p2", loadLook("p2"));
 paintPreviewArt();
 
 // 主按钮按当前最高里程碑进入对应关卡；点按钮本身从不写足迹。

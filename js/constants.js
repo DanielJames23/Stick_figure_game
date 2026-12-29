@@ -186,14 +186,13 @@ export const LOOKS = {
   crest: { id: "crest", name: "羽饰" },
 };
 
-export const P1_LOOKS = ["band", "cap", "tall"];
-export const P2_LOOKS = ["brim", "scarf", "visor"];
+export const P1_LOOKS = ["band", "cap", "tall", "brim", "scarf", "visor"];
 export const AI_LOOKS = ["helm", "crest", "scarf"];
 
-const LOOK_KEY = { p1: "stick-arena-look-p1", p2: "stick-arena-look-p2" };
+const LOOK_KEY = { p1: "stick-arena-look-p1" };
 
 export function loadLook(slot) {
-  const allowed = slot === "p2" ? P2_LOOKS : P1_LOOKS;
+  const allowed = P1_LOOKS;
   const fallback = allowed[0];
   try {
     const saved = localStorage.getItem(LOOK_KEY[slot]);
@@ -204,7 +203,7 @@ export function loadLook(slot) {
 }
 
 export function saveLook(slot, id) {
-  const allowed = slot === "p2" ? P2_LOOKS : P1_LOOKS;
+  const allowed = P1_LOOKS;
   const chosen = allowed.includes(id) ? id : allowed[0];
   try {
     localStorage.setItem(LOOK_KEY[slot], chosen);

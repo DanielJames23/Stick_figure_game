@@ -49,10 +49,6 @@
                 <span class="mode-art"><canvas data-art="solo3" aria-hidden="true"></canvas></span>
                 <span class="mode-name">单人 · 3 名电脑</span>
               </button>
-              <button type="button" class="mode-card" data-mode="duo">
-                <span class="mode-art"><canvas data-art="duo" aria-hidden="true"></canvas></span>
-                <span class="mode-name">本地双人</span>
-              </button>
             </div>
 
             <section id="campaignPanel" class="campaign-panel" aria-labelledby="campaignTitle"
@@ -100,7 +96,7 @@
                 <div class="option-title">角色外观</div>
                 <div class="look-groups">
                   <div class="look-group">
-                    <div class="look-group-label">玩家1</div>
+                    <div class="look-group-label">玩家</div>
                     <div class="look-row">
                       <button type="button" class="look-btn" data-look-slot="p1" data-look="band" aria-pressed="false">
                         <canvas data-look-preview="band" data-look-slot="p1" aria-hidden="true"></canvas>
@@ -114,21 +110,16 @@
                         <canvas data-look-preview="tall" data-look-slot="p1" aria-hidden="true"></canvas>
                         <span class="look-name">高帽</span>
                       </button>
-                    </div>
-                  </div>
-                  <div class="look-group">
-                    <div class="look-group-label">玩家2</div>
-                    <div class="look-row">
-                      <button type="button" class="look-btn" data-look-slot="p2" data-look="brim" aria-pressed="false">
-                        <canvas data-look-preview="brim" data-look-slot="p2" aria-hidden="true"></canvas>
+                      <button type="button" class="look-btn" data-look-slot="p1" data-look="brim" aria-pressed="false">
+                        <canvas data-look-preview="brim" data-look-slot="p1" aria-hidden="true"></canvas>
                         <span class="look-name">宽檐帽</span>
                       </button>
-                      <button type="button" class="look-btn" data-look-slot="p2" data-look="scarf" aria-pressed="false">
-                        <canvas data-look-preview="scarf" data-look-slot="p2" aria-hidden="true"></canvas>
+                      <button type="button" class="look-btn" data-look-slot="p1" data-look="scarf" aria-pressed="false">
+                        <canvas data-look-preview="scarf" data-look-slot="p1" aria-hidden="true"></canvas>
                         <span class="look-name">围巾</span>
                       </button>
-                      <button type="button" class="look-btn" data-look-slot="p2" data-look="visor" aria-pressed="false">
-                        <canvas data-look-preview="visor" data-look-slot="p2" aria-hidden="true"></canvas>
+                      <button type="button" class="look-btn" data-look-slot="p1" data-look="visor" aria-pressed="false">
+                        <canvas data-look-preview="visor" data-look-slot="p1" aria-hidden="true"></canvas>
                         <span class="look-name">护目镜</span>
                       </button>
                     </div>
@@ -181,39 +172,6 @@
                 </div>
               </div>
 
-              <div class="key-col">
-                <h3><span class="player-dot p2" aria-hidden="true"></span>玩家2</h3>
-                <div class="key-rows">
-                  <div class="key-row">
-                    <span class="key-combo"><kbd>←</kbd><kbd>→</kbd></span>
-                    <span class="action">移动</span>
-                  </div>
-                  <div class="key-row">
-                    <span class="key-combo"><kbd>↑</kbd></span>
-                    <span class="action">跳跃</span>
-                  </div>
-                  <div class="key-row">
-                    <span class="key-combo"><kbd>↓</kbd></span>
-                    <span class="action">落下</span>
-                  </div>
-                  <div class="key-row">
-                    <span class="key-combo"><kbd>1</kbd></span>
-                    <span class="action">攻击</span>
-                  </div>
-                  <div class="key-row">
-                    <span class="key-combo"><kbd>2</kbd></span>
-                    <span class="action">踢击</span>
-                  </div>
-                  <div class="key-row">
-                    <span class="key-combo"><kbd>1</kbd><span class="plus">+</span><kbd>2</kbd></span>
-                    <span class="action">抓取</span>
-                  </div>
-                  <div class="key-row">
-                    <span class="key-combo"><kbd>↓</kbd><span class="seq">→</span><kbd>2</kbd></span>
-                    <span class="action">扔武器</span>
-                  </div>
-                </div>
-              </div>
             </div>
 
             <div class="howto-legend">
@@ -284,7 +242,7 @@
 
       <footer class="helpbar" id="helpbar" aria-label="按键提示">
         <span class="help-group help-p1">
-          <span class="help-player">玩家1</span>
+          <span class="help-player">玩家</span>
           <span class="help-item"><kbd>A</kbd><kbd>D</kbd> 移动</span>
           <span class="help-dot">·</span>
           <span class="help-item"><kbd>W</kbd>/<kbd>空格</kbd> 跳跃</span>
@@ -297,9 +255,6 @@
           <span class="help-dot">·</span>
           <span class="help-item">先按 <kbd>S</kbd> 再按 <kbd>K</kbd> 扔武器</span>
         </span>
-        <span class="help-divider" aria-hidden="true"></span>
-        <span class="help-group help-p2">
-          <span class="help-player">玩家2</span>
           <span class="help-item"><kbd>←</kbd>/<kbd>→</kbd> 移动</span>
           <span class="help-dot">·</span>
           <span class="help-item"><kbd>↑</kbd> 跳跃</span>

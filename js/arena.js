@@ -247,9 +247,9 @@ function clampSpikes(arena) {
 }
 
 function applyMapTier(arena, tier) {
-  const level = tier <= 0 ? 0 : tier >= 2 ? 2 : 1;
+  const level = Math.max(0, Math.min(3, tier));
   arena.tier = level;
-  arena.tierName = level <= 0 ? "轻松" : level === 1 ? "普通" : "险恶";
+  arena.tierName = level <= 0 ? "轻松" : level === 1 ? "普通" : level === 2 ? "险恶" : "极险";
 
   if (level === 1) {
     if (arena.id === "rift") {
@@ -261,14 +261,15 @@ function applyMapTier(arena, tier) {
   }
 
   const easy = level === 0;
+  const extreme = level === 3;
   for (const p of arena.platforms) {
     if (p.move) {
-      p.move.speed *= easy ? 0.58 : 1.48;
+      p.move.speed *= easy ? 0.58 : extreme ? 1.9 : 1.48;
       if (easy) {
         p.w += 40;
         p.x -= 20;
       } else {
-        const nextW = Math.max(118, p.w - 40);
+        const nextW = extreme ? Math.max(104, p.w - 64) : Math.max(118, p.w - 40);
         p.x += (p.w - nextW) / 2;
         p.w = nextW;
       }
@@ -276,7 +277,7 @@ function applyMapTier(arena, tier) {
       p.w += 36;
       p.x -= 18;
     } else {
-      const shrink = Math.min(42, Math.floor(p.w * 0.16));
+      const shrink = extreme ? Math.min(64, Math.floor(p.w * 0.24)) : Math.min(42, Math.floor(p.w * 0.16));
       p.x += shrink / 2;
       p.w -= shrink;
     }
@@ -290,11 +291,13 @@ function applyMapTier(arena, tier) {
       arena.spikes = [];
     }
   } else {
-    arena.spikes = arena.spikes.map((s) => ({ ...s, w: s.w + 16, x: s.x - 8 }));
+    arena.spikes = arena.spikes.map((s) =>
+      extreme ? { ...s, w: s.w + 28, x: s.x - 14 } : { ...s, w: s.w + 16, x: s.x - 8 },
+    );
     const addEdgeSpike = (platformId, width) => {
       const host = arena.platforms.find((p) => p.id === platformId);
       if (!host) return;
-      const w = Math.min(width, Math.max(36, host.w - 78));
+      const w = Math.min(extreme ? Math.round(width * 1.3) : width, Math.max(36, host.w - 78));
       arena.spikes.push({ x: host.x + 10, y: host.y - 16, w, h: 16 });
     };
     if (arena.id === "rift") {

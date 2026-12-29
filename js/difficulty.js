@@ -41,5 +41,12 @@ export function freeMapTier(round) {
 export function mapTierName(tier) {
   if (tier <= 0) return "轻松";
   if (tier === 1) return "普通";
-  return "险恶";
+  if (tier === 2) return "险恶";
+  return "极险";
+}
+
+// 闯关地图复杂度 = 关卡基准 tier + 难度偏移：简单 -1、普通 0、困难 +1，封顶极险。
+export function campaignMapTier(stageTier, difficultyId) {
+  const offset = difficultyId === "easy" ? -1 : difficultyId === "hard" ? 1 : 0;
+  return Math.max(0, Math.min(3, stageTier + offset));
 }

@@ -1,11 +1,5 @@
 // 只拦截会滚动页面的游戏键；Tab 不拦，保留菜单/设置面板的键盘焦点导航
-const PREVENT = new Set([
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Space",
-]);
+const PREVENT = new Set(["Space"]);
 
 // 攻击键和踢击键在这个时间窗内先后按下，算作同时按下（抓取），不会先出拳或先踢
 export const GRAB_CHORD_WINDOW = 0.08;
@@ -115,15 +109,6 @@ export const P1_KEYS = {
   kick: ["KeyK", "KeyG"],
 };
 
-export const P2_KEYS = {
-  left: ["ArrowLeft"],
-  right: ["ArrowRight"],
-  jump: ["ArrowUp"],
-  aimUp: ["ArrowUp"],
-  down: ["ArrowDown"],
-  attack: ["Numpad1", "Digit1"],
-  kick: ["Numpad2", "Digit2"],
-};
 
 function firstPressOrder(input, codes) {
   let best = Infinity;

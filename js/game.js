@@ -27,6 +27,7 @@ import { createCampaignProgressStore } from "./campaign-progress.js";
 import { thinkAi } from "./ai.js";
 import {
   campaignAiLevel,
+  campaignMapTier,
   difficultyById,
   freeMapTier,
   loadDifficulty,
@@ -51,7 +52,7 @@ import {
   tryKick,
   tryUseWeapon,
 } from "./fighter.js";
-import { P1_KEYS, P2_KEYS, readHuman } from "./input.js";
+import { P1_KEYS, readHuman } from "./input.js";
 import { renderGame, renderMenuBackdrop } from "./render.js";
 import { createWeaponDrop, randomWeaponType, resetWeaponIds } from "./weapons.js";
 import { knockbackValues } from "./knockback.js";
@@ -73,11 +74,10 @@ const MODE_INFO = {
   solo1: { label: "单人 · 1 名电脑", humans: 1, ais: 1 },
   solo2: { label: "单人 · 2 名电脑", humans: 1, ais: 2 },
   solo3: { label: "单人 · 3 名电脑", humans: 1, ais: 3 },
-  duo: { label: "本地双人", humans: 2, ais: 0 },
   campaign: { label: "闯关模式", humans: 1, ais: 1 },
 };
 
-const MODE_ORDER = ["campaign", "solo1", "solo2", "solo3", "duo"];
+const MODE_ORDER = ["campaign", "solo1", "solo2", "solo3"];
 
 export class Game {
   constructor(canvas, input, sfx, ui, progressStore = createCampaignProgressStore()) {
@@ -115,7 +115,6 @@ export class Game {
     this.keepArena = false;
     this.difficultyId = loadDifficulty();
     this.lookP1 = loadLook("p1");
-    this.lookP2 = loadLook("p2");
     this.settingsOpen = false;
     this.mutation = createMutationState();
     this.progress = progressStore || createCampaignProgressStore();
@@ -125,8 +124,7 @@ export class Game {
   }
 
   setLook(slot, id) {
-    if (slot === "p2") this.lookP2 = id;
-    else this.lookP1 = id;
+    this.lookP1 = id;
   }
 
   difficulty() {
@@ -341,7 +339,8 @@ export class Game {
     }
     if (this.mode === "campaign") {
       const stage = this.currentStage();
-      return createArena(stage.arenaId, stage.tier);
+      // 地图复杂度随难度提升：简单降一档、困难升一档（封顶极险）
+      return createArena(stage.arenaId, campaignMapTier(stage.tier, this.difficultyId));
     }
     if (this.keepArena && this.arena) {
       this.keepArena = false;
@@ -371,20 +370,6 @@ export class Game {
         look: this.lookP1,
       }),
     );
-
-    if (info.humans === 2) {
-      fighters.push(
-        createFighter({
-          name: "玩家2",
-          color: COLORS.p2,
-          x: spawnOrder[1].x,
-          y: spawnOrder[1].y,
-          isHuman: true,
-          keys: P2_KEYS,
-          look: this.lookP2,
-        }),
-      );
-    }
 
     for (let i = 0; i < info.ais; i++) {
       const spawn = spawnOrder[info.humans + i] || spawnOrder[(i + 1) % spawnOrder.length];
@@ -429,7 +414,7 @@ export class Game {
       this.mode === "campaign"
         ? ` · ${this.currentStage().name}`
         : ` · 第 ${this.round} 回合 · 先赢 ${MATCH_WINS} 回合`;
-    const diffBit = this.mode === "duo" ? "" : ` · 难度 ${this.difficulty().name}`;
+    const diffBit = ` · 难度 ${this.difficulty().name}`;
     this.ui.setMeta(`${info.label}${stageBit} · ${this.arena.name} · 地图${this.arena.tierName}${diffBit}`);
     this.ui.setHelp(this.mode);
     this.spawnWeapon();
@@ -601,6 +586,7 @@ export class Game {
       this.time,
       this.aiLevel(),
       this.pickups,
+      { mutation: this.mutation, projectiles: this.projectiles },
     );
   }
 
@@ -693,7 +679,9 @@ export class Game {
     );
 
     for (const fighter of this.fighters) {
-      if (!fighter.alive || fighter.grabbedById) continue;
+      // 抓人期间双方都不自动拾取/换武器道具：被抓者不捡（README），抓人者也不换，
+      // 避免换下的旧武器掉在被抓者脚边、松手后被立刻捡走
+      if (!fighter.alive || fighter.grabbedById || fighter.grabbingId) continue;
       const box = { x: fighter.x - 6, y: fighter.y, w: fighter.w + 12, h: fighter.h + 6 };
       // 刚换下/扔下/打空的武器：掉落者离开其判定框后才解除忽略，
       // 否则站在原地会在拾取延迟结束后自动换回去，形成乒乓
@@ -782,7 +770,9 @@ export class Game {
     );
 
     for (const fighter of this.fighters) {
-      if (!fighter.alive || fighter.grabbedById) continue;
+      // 抓人期间双方都不自动拾取/换武器道具：被抓者不捡（README），抓人者也不换，
+      // 避免换下的旧武器掉在被抓者脚边、松手后被立刻捡走
+      if (!fighter.alive || fighter.grabbedById || fighter.grabbingId) continue;
       const box = { x: fighter.x - 6, y: fighter.y, w: fighter.w + 12, h: fighter.h + 6 };
       const found = this.pickups.find(
         (item) => item.pickupDelay <= 0 && rectsOverlap(box, { x: item.x - 12, y: item.y - 12, w: 24, h: 24 }),
@@ -1094,9 +1084,6 @@ export class Game {
     if (!winner) {
       title = "同归于尽";
       text = "所有人都掉下去了。按再来一回合继续。";
-    } else if (this.mode === "duo") {
-      title = `${winner.name} 获胜`;
-      text = `${winner.name} 成为最后站着的人。`;
     } else if (humanWon) {
       title = "胜利";
       text = "你是最后站着的火柴人。";
@@ -1105,7 +1092,7 @@ export class Game {
       text = `${winner.name} 赢下了这一回合。`;
     }
     this.showEnd(title, `${text}  比分：${scoreLine}`, "再来一回合");
-    if (humanWon || (this.mode === "duo" && winner)) this.sfx.win();
+    if (humanWon) this.sfx.win();
     this.round += 1;
   }
 
@@ -1310,7 +1297,7 @@ export class Game {
       weaponsLeft: this.weapons.length,
       arenaName: this.arena.name,
       arenaTierName: this.arena.tierName,
-      difficultyName: this.mode === "duo" ? "" : this.difficulty().name,
+      difficultyName: this.difficulty().name,
       campaign:
         this.mode === "campaign"
           ? {
@@ -1351,7 +1338,7 @@ export class Game {
       arenaTierName: this.arena.tierName,
       difficulty: this.difficultyId,
       difficultyName: this.difficulty().name,
-      aiLevel: this.mode === "duo" ? 0 : this.aiLevel(),
+      aiLevel: this.aiLevel(),
       campaignStage: this.mode === "campaign" ? this.campaignStage + 1 : null,
       platformWidth: this.arena.platforms.reduce((sum, p) => sum + p.w, 0),
       moverSpeed: this.arena.platforms.filter((p) => p.move).reduce((sum, p) => sum + p.move.speed, 0),

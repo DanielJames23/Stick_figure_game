@@ -826,10 +826,6 @@ button.campaign-stage.is-unknown .campaign-stage-index {
   background: var(--p1);
 }
 
-.player-dot.p2 {
-  background: var(--p2);
-}
-
 .key-rows {
   display: flex;
   flex-direction: column;
@@ -1066,26 +1062,6 @@ kbd {
   font-weight: 600;
   color: var(--accent);
   margin-right: 1px;
-}
-
-.help-p2 {
-  display: none;
-}
-
-.help-divider {
-  display: none;
-  width: 1px;
-  height: 14px;
-  background: var(--line);
-}
-
-.helpbar.duo .help-p1,
-.helpbar.duo .help-p2 {
-  display: inline-flex;
-}
-
-.helpbar.duo .help-divider {
-  display: inline-block;
 }
 
 .help-item {

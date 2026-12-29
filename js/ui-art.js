@@ -123,23 +123,15 @@ function drawSoloArt(ctx, count) {
   });
 }
 
-function drawDuoArt(ctx, looks) {
-  groundShadow(ctx, 42, 55, 15);
-  groundShadow(ctx, 78, 55, 15);
-  drawFighterPreview(ctx, looks.p1, COLORS.p1, 42, 54, 0.62, 1);
-  drawFighterPreview(ctx, looks.p2, COLORS.p2, 78, 54, 0.62, -1);
-}
-
-export function paintModeArt(canvas, mode, looks = { p1: "band", p2: "brim" }) {
+export function paintModeArt(canvas, mode, looks = { p1: "band" }) {
   const ctx = prepare(canvas, 120, 60);
   if (mode === "campaign") drawCampaignArt(ctx);
-  else if (mode === "duo") drawDuoArt(ctx, looks);
   else drawSoloArt(ctx, { solo1: 1, solo2: 2, solo3: 3 }[mode] || 1);
 }
 
 export function paintLookPreview(canvas, look, slot) {
   const ctx = prepare(canvas, 84, 100);
-  const color = slot === "p2" ? COLORS.p2 : COLORS.p1;
+  const color = COLORS.p1;
   groundShadow(ctx, 42, 89.5, 18, 3.2);
   drawFighterPreview(ctx, look, color, 42, 88, 1.06, 1);
 }
