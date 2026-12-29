@@ -4,15 +4,31 @@ export class Sfx {
   }
 
   ensure() {
-    if (!this.ctx) {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) this.ctx = new Ctx();
+    // 音频失败绝不能连带阻止开局：创建/恢复全程容错
+    try {
+      if (!this.ctx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) this.ctx = new Ctx();
+      }
+      if (this.ctx && this.ctx.state !== "running") {
+        const p = this.ctx.resume();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch {
+      this.ctx = null;
     }
-    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
   }
 
   beep(freq, duration, type = "square", gain = 0.04) {
     if (!this.ctx) return;
+    try {
+      this._beep(freq, duration, type, gain);
+    } catch {
+      // 单次发声失败忽略，不影响游戏逻辑
+    }
+  }
+
+  _beep(freq, duration, type = "square", gain = 0.04) {
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();

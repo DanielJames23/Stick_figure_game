@@ -459,6 +459,28 @@ export class Game {
     this.weapons.push(createWeaponDrop(randomWeaponType(), spot.x, spot.y));
   }
 
+  // 武器超上限时只回收已落地、无拾取延迟、离所有人最远的闲置武器；
+  // 飞行中/投掷中的武器不回收（宁可暂时超上限），避免凭空消失
+  trimWeapons() {
+    while (this.weapons.length > MAX_WEAPONS_ON_MAP) {
+      const candidates = this.weapons.filter((w) => w.grounded && !w.thrown && w.pickupDelay <= 0);
+      if (!candidates.length) return;
+      let victim = null;
+      let bestDist = -Infinity;
+      for (const w of candidates) {
+        const nearest = Math.min(
+          ...this.fighters.filter((f) => f.alive).map((f) => Math.hypot(f.x + f.w / 2 - w.x, f.y + f.h / 2 - w.y)),
+          Infinity,
+        );
+        if (nearest > bestDist) {
+          bestDist = nearest;
+          victim = w;
+        }
+      }
+      this.weapons = this.weapons.filter((w) => w !== victim);
+    }
+  }
+
   addDrop(partial) {
     if (!partial) return;
     const drop = createWeaponDrop(partial.typeId, partial.x, partial.y);
@@ -855,6 +877,8 @@ export class Game {
         shot.life -= stepDt;
         shot.armed = Math.max(0, (shot.armed || 0) - stepDt);
         if (shot.gravity) shot.vy += shot.gravity * stepDt;
+        const prevX = shot.x;
+        const prevY = shot.y;
         shot.x += shot.vx * stepDt;
         shot.y += shot.vy * stepDt;
         const explosive = shot.kind === "grenade" || shot.kind === "rocket";
@@ -869,21 +893,43 @@ export class Game {
         }
 
         const ignoreWorld = explosive && shot.armed > 0;
-        let blocked = false;
+        let blockedBy = null;
         if (!ignoreWorld) {
           for (const p of this.arena.platforms) {
             if (shot.x >= p.x && shot.x <= p.x + p.w && shot.y >= p.y && shot.y <= p.y + p.h) {
-              blocked = true;
+              blockedBy = p;
               break;
             }
           }
         }
-        if (blocked) {
+        if (blockedBy) {
           if (shot.kind === "grenade") {
-            shot.y -= 5;
-            shot.vy = -Math.abs(shot.vy) * 0.42;
-            shot.vx *= 0.7;
-            if (Math.abs(shot.vy) < 50) shot.vy = 0;
+            // 按进入方向处理：顶面弹跳、底面反弹向下、侧面反转水平速度。
+            // 旧实现一律上移+反转 vy，横撞侧面会沿平台内部爬墙穿过去
+            const p = blockedBy;
+            if (prevY <= p.y && shot.vy >= 0) {
+              shot.y = p.y - 1;
+              shot.vy = -Math.abs(shot.vy) * 0.42;
+              shot.vx *= 0.7;
+              if (Math.abs(shot.vy) < 50) shot.vy = 0;
+            } else if (prevY >= p.y + p.h && shot.vy <= 0) {
+              shot.y = p.y + p.h + 1;
+              shot.vy = Math.abs(shot.vy) * 0.42;
+              shot.vx *= 0.85;
+            } else if (prevX <= p.x || prevX >= p.x + p.w) {
+              shot.x = prevX <= p.x ? p.x - 1 : p.x + p.w + 1;
+              shot.vx = -shot.vx * 0.55;
+              shot.vy *= 0.85;
+            } else {
+              // 已深在平台内部（保险期结束时正好在里面）：推出到最近的表面
+              const dists = [
+                { d: shot.y - p.y, apply: () => { shot.y = p.y - 1; shot.vy = -Math.abs(shot.vy) * 0.42; } },
+                { d: p.y + p.h - shot.y, apply: () => { shot.y = p.y + p.h + 1; shot.vy = Math.abs(shot.vy) * 0.42; } },
+                { d: shot.x - p.x, apply: () => { shot.x = p.x - 1; shot.vx = -Math.abs(shot.vx) * 0.55; } },
+                { d: p.x + p.w - shot.x, apply: () => { shot.x = p.x + p.w + 1; shot.vx = Math.abs(shot.vx) * 0.55; } },
+              ];
+              dists.sort((a, b) => a.d - b.d)[0].apply();
+            }
             break;
           }
           if (shot.kind === "rocket") {
@@ -1115,6 +1161,8 @@ export class Game {
         if (fighter.grabbingId) {
           const before = this.fighters.map((f) => ({ hp: f.hp, armor: f.armor }));
           releaseGrab(fighter, this.fighters, true);
+          // 抓取键投掷和拳/踢投掷一样设冷却，防连抓连投
+          fighter.attackCd = Math.max(fighter.attackCd, 0.3);
           this.noteHits(before, fighter);
           this.noteShields();
         } else tryGrab(fighter, this.fighters);
@@ -1159,7 +1207,7 @@ export class Game {
       this.spawnWeapon();
       this.spawnTimer = WEAPON_SPAWN_INTERVAL;
     }
-    if (this.weapons.length > MAX_WEAPONS_ON_MAP) this.weapons = this.weapons.slice(-MAX_WEAPONS_ON_MAP);
+    this.trimWeapons();
 
     this.pickupTimer -= dt;
     if (this.pickupTimer <= 0) {

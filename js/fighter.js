@@ -84,6 +84,7 @@ export function createFighter({ name, color, x, y, isHuman, keys, aiIndex, look 
     aim: 0,
     groundSlam: false,
     groundSlamSpeed: 0,
+    groundSlamTimer: 0,
     haste: 0,
     shield: 0,
     shieldFlash: 0,
@@ -215,6 +216,16 @@ export function integrateFighter(fighter, platforms, dt) {
   fighter.jetBoost = Math.max(0, fighter.jetBoost - dt);
   fighter.jetCd = Math.max(0, fighter.jetCd - dt);
   if (fighter.jetpack <= 0) fighter.jetFuel = 0;
+  // 向下投掷的地面反弹只在短时间内有效：中途被击飞/被抓/速度反向后不再残留，
+  // 避免之后任意一次落地都莫名弹起
+  if (fighter.groundSlam) {
+    fighter.groundSlamTimer -= dt;
+    if (fighter.groundSlamTimer <= 0 || fighter.vy < 0 || fighter.grabbedById) {
+      fighter.groundSlam = false;
+      fighter.groundSlamSpeed = 0;
+      fighter.groundSlamTimer = 0;
+    }
+  }
   fighter.armorDelay = Math.max(0, fighter.armorDelay - dt);
   if (fighter.armorDelay <= 0 && fighter.armor < MAX_ARMOR) {
     fighter.armor = Math.min(MAX_ARMOR, fighter.armor + ARMOR_REGEN_RATE * dt);
@@ -241,13 +252,15 @@ export function integrateFighter(fighter, platforms, dt) {
     if (p.oneWay) {
       if (fighter.dropTimer > 0) continue;
       const falling = fighter.vy >= 0;
-      const wasAbove = prevBottom <= p.y + 8;
+      // 跳跃顶点脚底略低于台面时也允许落上（低速下落才放宽，避免从侧面高速穿台被吸上去）
+      const wasAbove = prevBottom <= p.y + 8 || (prevBottom <= p.y + 16 && fighter.vy < 260);
       if (falling && wasAbove) {
         fighter.y = p.y - fighter.h;
         if (fighter.groundSlam && fighter.vy > 0) {
           fighter.vy = -fighter.groundSlamSpeed;
           fighter.groundSlam = false;
           fighter.groundSlamSpeed = 0;
+          fighter.groundSlamTimer = 0;
           fighter.onGround = false;
           fighter.onOneWay = false;
           fighter.ridingId = null;
@@ -273,6 +286,7 @@ export function integrateFighter(fighter, platforms, dt) {
         fighter.vy = -fighter.groundSlamSpeed;
         fighter.groundSlam = false;
         fighter.groundSlamSpeed = 0;
+        fighter.groundSlamTimer = 0;
         fighter.onGround = false;
         fighter.onOneWay = false;
         fighter.ridingId = null;
@@ -285,6 +299,12 @@ export function integrateFighter(fighter, platforms, dt) {
     } else if (fighter.vy < 0 && fighter.y < p.y + p.h && prevBottom > p.y + p.h) {
       fighter.y = p.y + p.h;
       fighter.vy = 0;
+    } else {
+      // 深嵌入实心平台（被抓投/推挤进来）：兜底横向推出到最近的侧面，
+      // 否则三个分支都不命中，角色会穿过平台内部下落
+      if (body.x + body.w / 2 < p.x + p.w / 2) fighter.x = p.x - fighter.w;
+      else fighter.x = p.x + p.w;
+      fighter.vx = 0;
     }
   }
 
@@ -375,6 +395,10 @@ function hitFighter(target, attacker, damage, knockX, knockY, stun, fighters, vo
     return false;
   }
   if (tryAbsorbHit(target)) return false;
+  // 受击打断向下投掷的地面反弹标记
+  target.groundSlam = false;
+  target.groundSlamSpeed = 0;
+  target.groundSlamTimer = 0;
   const scale = knockScale(target);
   target.knockReduced = scale < 1;
   applyArmorDamage(target, damage);
@@ -424,6 +448,7 @@ export function releaseGrab(holder, fighters, thrown) {
     }
     victim.groundSlam = aim > 0 && Boolean(victim.onGround);
     victim.groundSlamSpeed = victim.groundSlam ? victim.vy : 0;
+    victim.groundSlamTimer = victim.groundSlam ? 0.3 : 0;
     victim.stun = 0.4;
     victim.tumble = 0.55;
     applyArmorDamage(victim, 6);
@@ -437,7 +462,8 @@ export function releaseGrab(holder, fighters, thrown) {
 }
 
 export function tryGrab(holder, fighters) {
-  if (!holder.alive || holder.stun > 0 || holder.grabbingId || holder.grabbedById) return false;
+  // 抓取和拳/踢/武器共用 attackCd：出招后不能立刻抓，抓空也有惩罚，不能每帧重试
+  if (!holder.alive || holder.stun > 0 || holder.attackCd > 0 || holder.grabbingId || holder.grabbedById) return false;
   holder.grabAnim = 0.16;
   const reach = {
     x: holder.facing > 0 ? holder.x + holder.w - 4 : holder.x - 30,
@@ -456,8 +482,12 @@ export function tryGrab(holder, fighters) {
       bestDist = dist;
     }
   }
-  if (!best) return false;
+  if (!best) {
+    holder.attackCd = 0.25;
+    return false;
+  }
   if (best.grabbingId) releaseGrab(best, fighters, false);
+  holder.attackCd = 0.2;
   holder.grabbingId = best.id;
   best.grabbedById = holder.id;
   best.stun = 0.05;

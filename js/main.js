@@ -527,8 +527,9 @@ canvas.addEventListener("pointerdown", () => {
 window.addEventListener("keydown", unlockAudio, { once: true });
 
 function loop(ts) {
-  game.frame(ts);
+  // 先调度下一帧：一帧抛错也不会让游戏永久冻结
   requestAnimationFrame(loop);
+  game.frame(ts);
 }
 
 requestAnimationFrame(loop);

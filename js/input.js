@@ -1,10 +1,10 @@
+// 只拦截会滚动页面的游戏键；Tab 不拦，保留菜单/设置面板的键盘焦点导航
 const PREVENT = new Set([
   "ArrowUp",
   "ArrowDown",
   "ArrowLeft",
   "ArrowRight",
   "Space",
-  "Tab",
 ]);
 
 // 攻击键和踢击键在这个时间窗内先后按下，算作同时按下（抓取），不会先出拳或先踢
@@ -20,6 +20,9 @@ export class Input {
     this.pending = new Map();
     this.actions = new Map();
     this._onDown = (event) => {
+      // 焦点在滑条等表单控件上时不拦截也不登记游戏键，方向键留给控件调整
+      const tag = event.target && event.target.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       if (PREVENT.has(event.code) || event.key === " ") event.preventDefault();
       if (!this.down.has(event.code)) {
         this.pressed.add(event.code);
@@ -71,6 +74,9 @@ export class Input {
         attackCommitted: false,
         attackHoldBlocked: false,
         downLast: false,
+        attackHeldPrev: false,
+        kickHeldPrev: false,
+        suppressDrop: false,
       };
       this.pending.set(keys, state);
     }
@@ -137,8 +143,12 @@ export function readHuman(input, keys, fighter = null) {
     state.attackHoldBlocked = false;
   }
 
-  const attackPressed = input.anyPressed(keys.attack);
-  const kickPressed = input.anyPressed(keys.kick);
+  if (!downNow) state.suppressDrop = false;
+
+  // 只在「该动作全部键此前都松开」的边沿登记按下：
+  // 按住 J 再点备用键 F 不算新攻击，必须松开后重按
+  const attackPressed = input.anyPressed(keys.attack) && !state.attackHeldPrev;
+  const kickPressed = input.anyPressed(keys.kick) && !state.kickHeldPrev;
   if (attackPressed && state.attackAt === null) state.attackAt = input.clock;
   if (kickPressed && state.kickAt === null) {
     state.kickAt = input.clock;
@@ -147,6 +157,8 @@ export function readHuman(input, keys, fighter = null) {
     const downFirst =
       state.downLast || (downOrder !== Infinity && downOrder < firstPressOrder(input, keys.kick));
     state.kickDrop = downNow && downFirst;
+    // S→K 组合（扔武器/空手无效）后，在 S 松开前抑制落下平台
+    if (state.kickDrop) state.suppressDrop = true;
   }
 
   const actions = input._actions(keys);
@@ -182,7 +194,7 @@ export function readHuman(input, keys, fighter = null) {
     jump: input.anyDown(keys.jump) || input.anyPressed(keys.jump),
     jumpPressed: input.anyPressed(keys.jump),
     down: downNow,
-    dropThrough: downNow && !attackNow && !kickNow,
+    dropThrough: downNow && !attackNow && !kickNow && !state.suppressDrop,
     aimUp: input.anyDown(keys.aimUp),
     aimDown: downNow,
     attack: Boolean(actions.attack),
@@ -192,5 +204,7 @@ export function readHuman(input, keys, fighter = null) {
     dropWeapon: Boolean(actions.dropWeapon),
   };
   state.downLast = downNow;
+  state.attackHeldPrev = attackNow;
+  state.kickHeldPrev = kickNow;
   return intent;
 }

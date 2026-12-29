@@ -147,8 +147,9 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
   const absDx = Math.abs(dx);
   const dir = dx >= 0 ? 1 : -1;
 
-  const wantWeapon = !self.weapon ? nearestWeapon(self, weapons) : null;
-  const wantPickup = nearestPickup(self, pickups);
+  // 正抓着人时不追武器/道具，先把人扔出去
+  const wantWeapon = !self.weapon && !self.grabbingId ? nearestWeapon(self, weapons) : null;
+  const wantPickup = !self.grabbingId ? nearestPickup(self, pickups) : null;
   let targetX = enemyFeet.x;
   let targetY = enemyFeet.y;
   let chasingWeapon = false;
@@ -206,7 +207,8 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
   const goingDir = intent.left ? -1 : intent.right ? 1 : 0;
   const spikeLook = profile.dodge >= 0.9 ? 34 : 22;
   if (goingDir && spikeAhead(spikes, feet.x + goingDir * (spikeLook - 26), feet.y, goingDir)) {
-    if (self.onGround) {
+    // 躲尖刺带难度概率：低等级经常犹豫停在尖刺前，而不是和最高难度一样必跳
+    if (self.onGround && rolls.dodge < profile.dodge) {
       intent.jump = true;
       intent.jumpPressed = true;
     } else {
@@ -297,14 +299,17 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
 
   if (self.jetpack > 0 && self.jetFuel > 0 && !self.onGround) {
     const fallingOff = self.vy > 60 && !groundBelow(platforms, feet.x, feet.y, 90);
-    const needClimb = targetY < feet.y - 46;
+    // 正在高速上升时不喷，避免 3 次燃料在上升阶段烧完
+    const needClimb = targetY < feet.y - 46 && self.vy > -120;
     if (fallingOff || needClimb) {
       intent.jump = true;
       intent.jumpPressed = true;
     }
   }
 
-  if (chasingWeapon) return intent;
+  // 追道具时持远程武器仍保留射击判定，不完全停火
+  const heldRanged = held && (held.kind === "gun" || held.kind === "rocket" || held.kind === "throw");
+  if (chasingWeapon && !heldRanged) return intent;
 
   const aligned = Math.abs(dy) < 46;
   const pulse = Math.floor(time * 6 + self.id) % profile.fireEvery;
@@ -339,6 +344,13 @@ function decideAi(self, fighters, weapons, arena, time, level, rolls, pickups) {
     } else if (absDx < 40 && aligned && pulse === 2) {
       intent.kick = true;
     }
+    return intent;
+  }
+
+  // 空手/近战先转身面向敌人再出手，避免背对敌人空挥
+  if (meleeReach !== null && aligned && absDx < meleeReach + 12 && Math.sign(dx || self.facing) !== self.facing) {
+    intent.left = dir < 0;
+    intent.right = dir > 0;
     return intent;
   }
 
